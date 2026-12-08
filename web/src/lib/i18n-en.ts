@@ -1388,6 +1388,7 @@ export const EN_DICT: Record<string, string> = {
   设置: "Set Up",
   "设备离线，策略仅展示，切换操作已禁用": "Device offline; the policy is view-only and switching is disabled",
   重启模组: "Reboot Modem",
+  删除模组: "Delete Modem",
   当前: "Current",
   锁定: "Lock",
   切换: "Switch",

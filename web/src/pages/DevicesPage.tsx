@@ -402,7 +402,7 @@ export default function DevicesPage() {
     if (!ok) return;
     setDeleting(true);
     try {
-      await api(`/devices/${id}`, { method: "DELETE" });
+      await api(`/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
       message.success(t("设备已删除"));
       setDetail(null);
       setEditConfig(null);
@@ -739,11 +739,13 @@ export default function DevicesPage() {
 				dataToggleTarget={detail.modemPhase === "rebooting" ? null : dataToggling ? dataToggleTarget : detail.networkPhase === "starting" ? true : detail.networkPhase === "stopping" ? false : null}
 				modemRebooting={detail.modemPhase === "rebooting"}
                 rebooting={rebooting}
+                deleting={deleting}
                 reconnectingVoWiFi={reconnectingVoWiFi}
                 onCopyText={handleCopyText}
 				onToggleRoamingData={handleToggleRoamingData}
                 onReconnectVowifi={handleReconnectVoWiFi}
                 onRebootModem={handleRebootModem}
+                onDeleteDevice={handleDeleteDevice}
                 onOpenSms={handleOpenSms}
 				wifiCallingOnly={isReader}
 				modemControlOnly={isNative410}

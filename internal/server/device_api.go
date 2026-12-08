@@ -535,9 +535,15 @@ func (s *Server) handleDevicePath(
 				}
 			}
 			if s.callTransportForConfig(config) == "cellular" || config.Telephony != nil && store.CellularMode(config) == store.IMSModeModule {
-				if err := s.requireModuleCallsIdle(r.Context(), config); err != nil {
-					writeError(w, http.StatusConflict, "module_call_state_unknown_or_active", err.Error())
+				if s.moduleCalls != nil && s.moduleCalls.Busy(config.ID) {
+					writeError(w, http.StatusConflict, "module_call_state_unknown_or_active", "finish the owned module call and confirmed cleanup before removing the device")
 					return true
+				}
+				if _, _, present := s.physicalForConfig(config); present {
+					if err := s.requireModuleCallsIdle(r.Context(), config); err != nil {
+						writeError(w, http.StatusConflict, "module_call_state_unknown_or_active", err.Error())
+						return true
+					}
 				}
 			}
 			for _, owner := range owners {
@@ -551,8 +557,15 @@ func (s *Server) handleDevicePath(
 				return true
 			}
 			s.moduleCallScopes.Delete(id)
+			payload := map[string]any{"deleted": true, "physical_device_untouched": true}
+			if s.sipGateway != nil {
+				if sipErr := s.sipGateway.RemoveDevice(r.Context(), id); sipErr != nil {
+					s.logger.Warn("failed to prune deleted device from SIP gateway", "device_id", id, "error", sipErr)
+					payload["sip_cleanup_warning"] = sipErr.Error()
+				}
+			}
 			writeJSON(w, http.StatusOK, map[string]any{
-				"data": map[string]any{"deleted": true, "physical_device_untouched": true},
+				"data": payload,
 			})
 		case http.MethodPut:
 			unlock, gateErr := s.acquireLineWrite(r.Context(), id)

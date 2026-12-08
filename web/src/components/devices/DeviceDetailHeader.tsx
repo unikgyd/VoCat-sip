@@ -1,4 +1,4 @@
-import { ArrowSyncRegular, PowerRegular, ChatRegular } from "@fluentui/react-icons";
+import { ArrowSyncRegular, PowerRegular, ChatRegular, DeleteRegular } from "@fluentui/react-icons";
 import { Button, Spinner, Switch } from "../ui";
 import type { DeviceDetail } from "./types";
 import { useI18n } from "../../lib/i18n";
@@ -11,11 +11,13 @@ export interface DeviceDetailHeaderProps {
 	dataToggleTarget: boolean | null;
 	modemRebooting: boolean;
   rebooting: boolean;
+  deleting: boolean;
   reconnectingVoWiFi: boolean;
   onCopyText: (text: string) => void;
 	onToggleRoamingData: (enabled: boolean) => void;
   onReconnectVowifi: () => void;
   onRebootModem: () => void;
+  onDeleteDevice: () => void;
   onOpenSms: () => void;
 	wifiCallingOnly?: boolean;
 	modemControlOnly?: boolean;
@@ -84,6 +86,9 @@ export function DeviceDetailHeader(props: DeviceDetailHeaderProps) {
           {!props.modemControlOnly ? <Button onClick={props.onOpenSms} className="ui-glass-border !border-0" icon={<ChatRegular />}>
             {t("短信")}
           </Button> : null}
+          <Button loading={props.deleting} onClick={props.onDeleteDevice} className="ui-glass-border !border-0 hover:!text-red-600" icon={<DeleteRegular />}>
+            {t("删除模组")}
+          </Button>
         </div>
       </div>
     </div>

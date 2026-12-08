@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -124,6 +125,97 @@ func (m *Manager) snapshotLocked() View {
 func (m *Manager) Apply(ctx context.Context, request Config) (View, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.applyLocked(ctx, request)
+}
+
+// RemoveDevice removes all references to a deleted device from the SIP
+// gateway configuration so stale carrier lines and routing rules do not persist.
+func (m *Manager) RemoveDevice(ctx context.Context, deviceID string) error {
+	id := strings.TrimSpace(deviceID)
+	if id == "" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("SIP service is closed")
+	}
+	config, changed := pruneDeviceFromConfig(m.current.Config, id)
+	if !changed {
+		return nil
+	}
+	_, err := m.applyLocked(ctx, config)
+	return err
+}
+
+func pruneDeviceFromConfig(source Config, deviceID string) (Config, bool) {
+	config := cloneConfig(source)
+	changed := false
+	lines := make([]CarrierLine, 0, len(config.CarrierLines))
+	for _, line := range config.CarrierLines {
+		if line.DeviceID == deviceID {
+			changed = true
+			continue
+		}
+		lines = append(lines, line)
+	}
+	config.CarrierLines = lines
+	for i := range config.Accounts {
+		if filtered, removed := filterLineIDs(config.Accounts[i].OutgoingLines, deviceID); removed {
+			config.Accounts[i].OutgoingLines = filtered
+			changed = true
+		}
+		if filtered, removed := filterLineIDs(config.Accounts[i].SMSSendLines, deviceID); removed {
+			config.Accounts[i].SMSSendLines = filtered
+			changed = true
+		}
+	}
+	if config.Peer != nil {
+		if filtered, removed := filterLineIDs(config.Peer.OutgoingLines, deviceID); removed {
+			config.Peer.OutgoingLines = filtered
+			changed = true
+		}
+		if filtered, removed := filterLineIDs(config.Peer.SMSSendLines, deviceID); removed {
+			config.Peer.SMSSendLines = filtered
+			changed = true
+		}
+		routes := make([]PeerIncomingRoute, 0, len(config.Peer.IncomingRoutes))
+		for _, route := range config.Peer.IncomingRoutes {
+			if route.DeviceID == deviceID {
+				changed = true
+				continue
+			}
+			routes = append(routes, route)
+		}
+		config.Peer.IncomingRoutes = routes
+	}
+	if !changed {
+		return source, false
+	}
+	if len(config.CarrierLines) == 0 {
+		config.CarrierEnabled = false
+		config.SMSEnabled = false
+	}
+	return config, true
+}
+
+func filterLineIDs(ids []string, removeID string) ([]string, bool) {
+	if len(ids) == 0 {
+		return ids, false
+	}
+	filtered := make([]string, 0, len(ids))
+	removed := false
+	for _, id := range ids {
+		if id == removeID {
+			removed = true
+			continue
+		}
+		filtered = append(filtered, id)
+	}
+	return filtered, removed
+}
+
+func (m *Manager) applyLocked(ctx context.Context, request Config) (View, error) {
 	if m.closed {
 		return View{}, errors.New("SIP service is closed")
 	}
