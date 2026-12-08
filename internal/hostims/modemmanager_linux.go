@@ -419,8 +419,9 @@ func (b *modemManagerBackend) Connect(ctx context.Context, owner, path string) e
 	return modemManagerConnectError(b.connection.Object(owner, dbus.ObjectPath(path)).CallWithContext(ctx, mmBearer+".Connect", 0).Err)
 }
 
-// A MobileEquipment error is an actual negative method reply, unlike a lost
-// bus connection, timeout or cancellation. It permits cleanup of the exact
+// Equipment failures and explicit unsupported/invalid-argument replies are
+// acknowledged failures, unlike a lost bus connection, timeout or cancellation.
+// They permit cleanup of the exact
 // already-created bearer, never adoption/deletion of an unrelated object.
 func modemManagerConnectError(err error) error {
 	if err == nil {
@@ -439,7 +440,9 @@ func modemManagerConnectError(err error) error {
 		(strings.HasPrefix(name, mmService+".Error.Qmi.") &&
 			!strings.HasSuffix(name, ".Timeout") &&
 			!strings.HasSuffix(name, ".Cancelled")) ||
-		name == mmService+".Error.Core.Failed" {
+		name == mmService+".Error.Core.Failed" ||
+		name == mmService+".Error.Core.Unsupported" ||
+		name == mmService+".Error.Core.InvalidArgs" {
 		return ErrRejected
 	}
 	return ErrTransport
@@ -734,4 +737,3 @@ func (b *modemManagerBackend) inhibitDevice(ctx context.Context, owner, uid stri
 	}
 	return ErrTransport
 }
-

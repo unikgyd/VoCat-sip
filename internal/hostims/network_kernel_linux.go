@@ -337,6 +337,10 @@ type kernelRouteSnapshot struct {
 // omitted by the typed decoder); never equate blackhole/unreachable with a
 // table lookup. Unknown selectors are rejected rather than silently ignored.
 func (k *linuxNetworkKernel) ruleHash(family int) (string, error) {
+	return k.ruleHashMode(family, false)
+}
+
+func (k *linuxNetworkKernel) ruleHashMode(family int, allowDetached bool) (string, error) {
 	request := nl.NewNetlinkRequest(unix.RTM_GETRULE, unix.NLM_F_DUMP|unix.NLM_F_REQUEST)
 	request.Sockets = map[int]*nl.SocketHandle{unix.NETLINK_ROUTE: k.ruleSocket}
 	request.AddData(nl.NewIfInfomsg(family))
@@ -367,7 +371,10 @@ func (k *linuxNetworkKernel) ruleHash(family int) (string, error) {
 		if table != uint32(k.table) {
 			return true
 		}
-		if result != "" || int(raw[0]) != family || raw[7] != unix.FR_ACT_TO_TBL || raw[3] != 0 || raw[8] != 0 || raw[9] != 0 || raw[10] != 0 || raw[11] != 0 {
+		flags := binary.NativeEndian.Uint32(raw[8:12])
+		const fibRuleOIFDetached = 0x00000010
+		if result != "" || int(raw[0]) != family || raw[7] != unix.FR_ACT_TO_TBL || raw[3] != 0 ||
+			!(flags == 0 || allowDetached && flags == fibRuleOIFDetached) {
 			invalid = true
 			return false
 		}
@@ -390,7 +397,11 @@ func (k *linuxNetworkKernel) ruleHash(family int) (string, error) {
 				return false
 			}
 		}
-		result = hashText(string(raw))
+		canonical := append([]byte(nil), raw...)
+		if allowDetached && flags == fibRuleOIFDetached {
+			binary.NativeEndian.PutUint32(canonical[8:12], 0)
+		}
+		result = hashText(string(canonical))
 		return true
 	})
 	if err != nil || invalid {
@@ -544,34 +555,7 @@ func (k *linuxNetworkKernel) find(op networkOperation) (any, bool, error) {
 		found.Flags &^= unix.IFA_F_TENTATIVE | unix.IFA_F_DADFAILED
 		return found, ready, nil
 	case "rule":
-		rows, err := k.handle.RuleList(networkFamily(op.Local.Addr()))
-		if err != nil || len(rows) > 4096 {
-			return nil, false, ErrNetwork
-		}
-		var found *netlink.Rule
-		for _, row := range rows {
-			if row.Table != k.table {
-				continue
-			}
-			if found != nil {
-				return nil, false, ErrNetworkConflict
-			}
-			copy := row
-			found = &copy
-		}
-		if found == nil {
-			return nil, false, ErrNetworkMissing
-		}
-		wanted := k.wantedRule(op)
-		wanted.Type = 0 // Read decoder omits action; ruleHash checks the actual header.
-		if networkObjectHash(found) != networkObjectHash(wanted) {
-			return nil, false, ErrNetworkConflict
-		}
-		rawHash, err := k.ruleHash(networkFamily(op.Local.Addr()))
-		if err != nil {
-			return nil, false, err
-		}
-		return &kernelRuleSnapshot{Rule: *found, RawHash: rawHash}, true, nil
+		return k.findRule(op, false)
 	case "route":
 		rows, err := k.handle.RouteListFiltered(networkFamily(op.Remote), &netlink.Route{Table: k.table}, netlink.RT_FILTER_TABLE)
 		if err != nil || len(rows) > 32 {
@@ -648,6 +632,150 @@ func (k *linuxNetworkKernel) apply(op networkOperation) error {
 	}
 	return ErrParameters
 }
+func (k *linuxNetworkKernel) findRule(op networkOperation, allowDetached bool) (*kernelRuleSnapshot, bool, error) {
+	rows, err := k.handle.RuleList(networkFamily(op.Local.Addr()))
+	if err != nil || len(rows) > 4096 {
+		return nil, false, ErrNetwork
+	}
+	var found *netlink.Rule
+	for _, row := range rows {
+		if row.Table != k.table {
+			continue
+		}
+		if found != nil {
+			return nil, false, ErrNetworkConflict
+		}
+		copy := row
+		found = &copy
+	}
+	if found == nil {
+		return nil, false, ErrNetworkMissing
+	}
+	wanted := k.wantedRule(op)
+	wanted.Type = 0 // Read decoder omits action; ruleHash checks the actual header.
+	if networkObjectHash(found) != networkObjectHash(wanted) {
+		return nil, false, ErrNetworkConflict
+	}
+	rawHash, err := k.ruleHashMode(networkFamily(op.Local.Addr()), allowDetached)
+	if err != nil {
+		return nil, false, err
+	}
+	return &kernelRuleSnapshot{Rule: *found, RawHash: rawHash}, true, nil
+}
+
+func (k *linuxNetworkKernel) cleanupVerifyLiveLink() error {
+	link, err := k.handle.LinkByIndex(k.index)
+	if err != nil {
+		return ErrNetwork
+	}
+	a := link.Attrs()
+	if a.Name != k.name || a.ParentIndex != k.parent || a.MasterIndex != 0 || a.HardwareAddr.String() != k.mac || a.MTU != k.mtu || link.Type() != k.kind {
+		return ErrNetwork
+	}
+	return nil
+}
+
+func (k *linuxNetworkKernel) cleanupObserve(ctx context.Context, alive bool, op networkOperation) (string, bool, error) {
+	if alive {
+		if err := k.cleanupVerifyLiveLink(); err != nil {
+			return "", false, err
+		}
+	}
+	kind := strings.TrimPrefix(op.Kind, "remove-")
+	switch kind {
+	case "rule":
+		snap, ready, err := k.findRule(op, !alive)
+		if err != nil {
+			return "", false, err
+		}
+		return networkObjectHash(snap), ready, nil
+	case "route":
+		return k.observe(op)
+	case "address", "link", "accept_ra", "autoconf":
+		if !alive {
+			return "", false, ErrNetworkMissing
+		}
+		switch kind {
+		case "address":
+			return k.observe(op)
+		case "link":
+			link, err := k.handle.LinkByIndex(k.index)
+			if err != nil {
+				return "", false, ErrNetwork
+			}
+			if link.Attrs().Flags&net.FlagUp == 0 {
+				k.up = false
+				return "", false, ErrNetworkMissing
+			}
+			return networkObjectHash(&kernelLinkSnapshot{k.index, k.anchorKey, true}), true, nil
+		case "accept_ra", "autoconf":
+			name, present, err := cleanupLinkName(ctx, k.ruleSocket, k.index)
+			if err != nil || !present {
+				return "", false, ErrNetwork
+			}
+			value, err := k.ipv6SettingAt(name, kind, nil)
+			if err != nil {
+				return "", false, err
+			}
+			if value != 0 {
+				if value == op.Previous {
+					return "", false, ErrNetworkMissing
+				}
+				return "", false, ErrNetworkConflict
+			}
+			return networkObjectHash(&kernelIPv6Snapshot{Kind: kind, Index: k.index, Anchor: k.anchorKey}), true, nil
+		}
+	}
+	return "", false, ErrParameters
+}
+
+func (k *linuxNetworkKernel) cleanupRemove(ctx context.Context, alive bool, op networkOperation) error {
+	hash, _, err := k.cleanupObserve(ctx, alive, op)
+	if err != nil {
+		return err
+	}
+	if op.Hash == "" || hash != op.Hash {
+		return ErrNetworkConflict
+	}
+	kind := strings.TrimPrefix(op.Kind, "remove-")
+	switch kind {
+	case "rule":
+		snap, _, err := k.findRule(op, !alive)
+		if err != nil {
+			return err
+		}
+		if op.Hash == "" || networkObjectHash(snap) != op.Hash {
+			return ErrNetworkConflict
+		}
+		snap.Rule.Type = unix.FR_ACT_TO_TBL
+		return k.handle.RuleDel(&snap.Rule)
+	case "route", "address":
+		return k.remove(op)
+	case "link":
+		link, err := k.handle.LinkByIndex(k.index)
+		if err != nil || k.emptyLink(link) != nil {
+			return ErrNetworkConflict
+		}
+		if err := k.handle.LinkSetDown(link); err != nil {
+			return err
+		}
+		k.up = false
+		return nil
+	case "accept_ra", "autoconf":
+		link, err := k.handle.LinkByIndex(k.index)
+		if err != nil || link.Attrs().Flags&net.FlagUp != 0 {
+			return ErrNetworkConflict
+		}
+		name, present, err := cleanupLinkName(ctx, k.ruleSocket, k.index)
+		if err != nil || !present {
+			return ErrNetwork
+		}
+		_, err = k.ipv6SettingAt(name, kind, &op.Previous)
+		return err
+	}
+	return ErrParameters
+}
+
 func (k *linuxNetworkKernel) remove(op networkOperation) error {
 	value, _, err := k.find(op)
 	if err != nil {
@@ -706,7 +834,14 @@ func (k *linuxNetworkKernel) ipv6Setting(kind string, wanted *uint32) (uint32, e
 	if kind != "accept_ra" && kind != "autoconf" || k.verify(context.Background()) != nil {
 		return 0, ErrNetwork
 	}
-	path := filepath.Join("/proc/sys/net/ipv6/conf", k.name, kind)
+	return k.ipv6SettingAt(k.name, kind, wanted)
+}
+
+func (k *linuxNetworkKernel) ipv6SettingAt(name, kind string, wanted *uint32) (uint32, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") || kind != "accept_ra" && kind != "autoconf" {
+		return 0, ErrNetwork
+	}
+	path := filepath.Join("/proc/sys/net/ipv6/conf", name, kind)
 	flags := unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW
 	if wanted != nil {
 		flags = unix.O_RDWR | unix.O_CLOEXEC | unix.O_NOFOLLOW

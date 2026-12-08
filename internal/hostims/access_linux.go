@@ -89,6 +89,15 @@ func (b *kernelPreparedAccess) Verify(ctx context.Context, sample accessSample) 
 	return b.network.locked(ctx, b.network.verifySnapshot)
 }
 
+// CheckBearerAlive verifies ModemManager bearer ownership/connectedness and
+// local kernel network/security objects without running QMI/NAS/WDS/SIM I/O.
+func (b *kernelPreparedAccess) CheckBearerAlive(ctx context.Context) error {
+	if b == nil || b.network == nil || b.security == nil {
+		return ErrChanged
+	}
+	return b.network.locked(ctx, b.network.verifySnapshot)
+}
+
 func (b *kernelPreparedAccess) Close(ctx context.Context) error {
 	if b.network == nil && b.lease != nil && b.lease.claim != nil {
 		// A canceled constructor may not deliver n even though its independently

@@ -72,6 +72,7 @@ func TestRestartNetworkCleanupRefusesChangedOrUnknownRecords(t *testing.T) {
 				c.record.Network.Pending = &op
 			case "uncertain":
 				c.record.Network.Phase = "uncertain"
+				c.record.Network.Operations[0].Hash = ""
 			case "fingerprint":
 				c.record.Network.Operations[0].Hash = ""
 			case "configuration":

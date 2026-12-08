@@ -42,6 +42,23 @@ or missing security reservations remain fenced. There is no APN-based adoption,
 modem reset, broad table flush or foreign-bearer deletion. A never-mutated
 reservation can be cleared without touching the modem.
 
+Cleanup read failures no longer permanently poison an acknowledged network
+ledger. Legacy network records marked `uncertain` can resume cleanup only when
+there is no pending mutation and every recorded operation has its complete
+acknowledged fingerprint. Recovery still verifies the original owner, bearer,
+namespace and netdev before reopening, then checks each object before deleting
+it. This path grants cleanup only; it never restores registration or usable
+access. Missing fingerprints, unknown mutation replies, storage failures and
+changed objects continue to block cleanup. Regression coverage includes a
+transient read failure, legacy-record recovery, foreign-resource preservation
+and a lost delete acknowledgement that must remain blocked.
+
+An acknowledged ModemManager `Core.Unsupported` or `Core.InvalidArgs` Connect
+reply is also a definitive rejection. It permits removal of the exact newly
+created disconnected bearer instead of leaving its claim permanently unknown.
+Timeout, cancellation and lost D-Bus replies remain uncertain. In particular,
+`Multiplexing required but not supported` must not trap later Stop attempts.
+
 This recovers confirmed journals while the original daemon, bearer and kernel
 identity are still provable. It does not infer ownership across an MM restart,
 host reboot or replacement network namespace. A disconnected bearer whose
@@ -54,3 +71,16 @@ Final verification includes confirmed network/security cleanup, process locks,
 absent claims, staged/unknown operations, token/identity/configuration changes,
 foreign resources, caller cancellation and late worker completion, old-closer
 replay, two-modem independence, and the application startup/Stop handover.
+
+2026-11-26 repair verification on the designated Linux host: the complete
+Host IMS suite passed in private NET+MNT namespaces with private sysfs and
+loopback enabled (245 passed, four explicitly gated cases skipped). The real
+QDC507 completed a failed initial SIP registration, acknowledged cleanup and
+automatic retry to `registered` with IMS/SMS ready. A subsequent service stop
+completed in about two seconds, left no MM bearers and no Host IMS claim rows.
+The following service start registered successfully on its first attempt and
+again reached IMS/SMS ready; the health endpoint returned `ok`.
+The obsolete journal from a dead MM owner was archived separately only after
+checking that its original netdev/index and private routing scope were absent,
+with no pending mutations or security ledger. That was a one-time operator
+repair with a database backup, not automatic adoption across daemon generations.

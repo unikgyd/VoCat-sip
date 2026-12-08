@@ -127,9 +127,14 @@ func (f *linuxHostIMSFactory) sharedPool(ctx context.Context) (*hostims.BearerPo
 		return nil, errHostIMSFactory
 	}
 	if f.pool != nil {
-		pool := f.pool
-		f.mu.Unlock()
-		return pool, nil
+		if f.connection != nil && !f.connection.Connected() && len(f.held) == 0 && len(f.recoveries) == 0 {
+			_ = f.connection.Close()
+			f.pool, f.connection, f.initDone, f.initErr = nil, nil, nil, nil
+		} else {
+			pool := f.pool
+			f.mu.Unlock()
+			return pool, nil
+		}
 	}
 	if f.initDone == nil || !f.initializing && f.initErr != nil {
 		f.initDone, f.initializing, f.initErr = make(chan struct{}), true, nil
@@ -564,6 +569,12 @@ func (a *factoryHostIMSAccess) CheckReady(ctx context.Context, id vowifi.SIMIden
 		return vowifi.AKAEvidence{}, hostims.ErrHostAccessUnavailable
 	}
 	return a.access.CheckReady(ctx, id)
+}
+func (a *factoryHostIMSAccess) CheckBearerAlive(ctx context.Context) error {
+	if a.access == nil {
+		return hostims.ErrHostAccessUnavailable
+	}
+	return a.access.CheckBearerAlive(ctx)
 }
 func (a *factoryHostIMSAccess) Authenticate(ctx context.Context, id vowifi.SIMIdentity, c vowifi.AKAChallenge) (vowifi.AKAResult, error) {
 	return a.AuthenticateWithPreference(ctx, id, c, "")

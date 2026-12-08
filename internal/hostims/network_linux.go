@@ -523,6 +523,29 @@ func (n *kernelNetworkLease) locked(ctx context.Context, action func(context.Con
 		return ctx.Err()
 	}
 }
+func (n *kernelNetworkLease) cleanupParent(ctx context.Context) (bool, error) {
+	c := n.bearer.claim
+	c.mu.Lock()
+	r := c.record
+	if r.RuntimePending && !r.RuntimeUncertain {
+		c.mu.Unlock()
+		return false, ErrBusy
+	}
+	valid := r.Token == n.bearer.token && r.Stage == "active" && !r.Uncertain && !r.SIMPending && !r.SIMUncertain && !r.RuntimePending && !r.RuntimeUncertain && r.Pending == "" && !c.storageFailed && !c.busy && r.Network != nil && r.Network.Token == n.record.Token
+	c.mu.Unlock()
+	if !valid {
+		return false, ErrNetwork
+	}
+	if driver, ok := n.driver.(interface {
+		cleanupIdentity(context.Context) (bool, error)
+	}); ok {
+		return driver.cleanupIdentity(ctx)
+	}
+	if err := n.driver.verify(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 func (n *kernelNetworkLease) Verify(ctx context.Context) error { return n.locked(ctx, n.verify) }
 func (n *kernelNetworkLease) cleanup(ctx context.Context) error {
 	if n.closed {
@@ -533,10 +556,10 @@ func (n *kernelNetworkLease) cleanup(ctx context.Context) error {
 	if n.record.Security != nil {
 		return ErrBusy
 	}
-	if n.uncertain || n.record.Pending != nil {
+	if n.record.Pending != nil || (n.uncertain || n.record.Phase == "uncertain") && !retryableNetworkCleanup(n.record) {
 		return ErrUncertain
 	}
-	if err := n.parent(ctx); err != nil {
+	if _, err := n.cleanupParent(ctx); err != nil {
 		return err
 	}
 	next := cloneNetworkClaim(n.record)
@@ -544,19 +567,35 @@ func (n *kernelNetworkLease) cleanup(ctx context.Context) error {
 	if err := n.save(ctx, next); err != nil {
 		return err
 	}
+	n.uncertain = false // cleanup only; phase cleaning cannot authorize traffic
 	for len(n.record.Operations) > 0 {
 		index := len(n.record.Operations) - 1
 		op := n.record.Operations[index]
 		if op.Owned {
-			if err := n.parent(ctx); err != nil {
+			alive, err := n.cleanupParent(ctx)
+			if err != nil {
 				return err
 			}
-			hash, _, err := n.driver.observe(op)
+			var hash string
+			if cleaner, ok := n.driver.(interface {
+				cleanupObserve(context.Context, bool, networkOperation) (string, bool, error)
+				cleanupRemove(context.Context, bool, networkOperation) error
+			}); ok {
+				hash, _, err = cleaner.cleanupObserve(ctx, alive, op)
+			} else if !alive && (op.Kind == "accept_ra" || op.Kind == "autoconf" || op.Kind == "link" || op.Kind == "address") {
+				err = ErrNetworkMissing
+			} else {
+				hash, _, err = n.driver.observe(op)
+			}
 			if err != nil && !errors.Is(err, ErrNetworkMissing) {
+				if errors.Is(err, ErrNetworkConflict) {
+					n.markUncertain()
+				}
 				return err
 			}
 			if err == nil {
 				if op.Hash == "" || hash != op.Hash {
+					n.markUncertain()
 					return ErrNetworkConflict
 				}
 				pending := op
@@ -566,7 +605,15 @@ func (n *kernelNetworkLease) cleanup(ctx context.Context) error {
 				if err := n.save(ctx, next); err != nil {
 					return err
 				}
-				if err := n.driver.remove(op); err != nil {
+				if cleaner, ok := n.driver.(interface {
+					cleanupObserve(context.Context, bool, networkOperation) (string, bool, error)
+					cleanupRemove(context.Context, bool, networkOperation) error
+				}); ok {
+					err = cleaner.cleanupRemove(ctx, alive, op)
+				} else {
+					err = n.driver.remove(op)
+				}
+				if err != nil {
 					n.markUncertain()
 					return ErrUncertain
 				}
@@ -600,13 +647,10 @@ func (n *kernelNetworkLease) cleanup(ctx context.Context) error {
 	return nil
 }
 func (n *kernelNetworkLease) Close(ctx context.Context) error {
-	return n.locked(ctx, func(worker context.Context) error {
-		err := n.cleanup(worker)
-		if err != nil && !errors.Is(err, ErrBusy) {
-			n.markUncertain()
-		}
-		return err
-	})
+	// Mutation sites persist pending intent and poison lost ACKs themselves.
+	// A failed read/identity check must remain retryable without poisoning an
+	// otherwise fully acknowledged ledger forever.
+	return n.locked(ctx, n.cleanup)
 }
 
 // BindSocket is used before connect/listen. The bound interface plus the

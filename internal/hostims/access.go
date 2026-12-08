@@ -342,6 +342,24 @@ func (a *PreparedAccess) CheckReady(ctx context.Context, identity vowifi.SIMIden
 	return vowifi.AKAEvidence{Ready: true, Application: a.CardIdentity().Application()}, nil
 }
 
+// CheckBearerAlive checks whether the underlying cellular bearer and host
+// network/security plane remain intact without permanently poisoning access.
+func (a *PreparedAccess) CheckBearerAlive(ctx context.Context) error {
+	if a == nil || a.stopped.Load() {
+		return ErrHostAccessUnavailable
+	}
+	a.mu.Lock()
+	ready, closed := a.ready, a.closed
+	a.mu.Unlock()
+	if !ready || closed {
+		return ErrHostAccessUnavailable
+	}
+	if checker, ok := a.deps.backend.(interface{ CheckBearerAlive(context.Context) error }); ok {
+		return checker.CheckBearerAlive(ctx)
+	}
+	return nil
+}
+
 func (a *PreparedAccess) Authenticate(ctx context.Context, identity vowifi.SIMIdentity, challenge vowifi.AKAChallenge) (vowifi.AKAResult, error) {
 	return a.AuthenticateWithPreference(ctx, identity, challenge, "")
 }

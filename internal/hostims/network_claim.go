@@ -32,6 +32,22 @@ type networkClaim struct {
 	Security      *securityClaim     `json:"e,omitempty"`
 }
 
+// A legacy cleanup failure could mark an entirely acknowledged ledger uncertain
+// without issuing a mutation. Only that complete ledger may be retried, for
+// cleanup alone. Pending mutations and missing readbacks still require their
+// original observer; matching kernel objects cannot establish ownership.
+func retryableNetworkCleanup(record *networkClaim) bool {
+	if record == nil || !validNetworkClaim(record) || record.Pending != nil {
+		return false
+	}
+	for _, op := range record.Operations {
+		if !hashString(op.Hash) {
+			return false
+		}
+	}
+	return record.Security == nil || record.Security.Pending == nil && record.Security.Phase != "uncertain"
+}
+
 func cloneNetworkClaim(record *networkClaim) *networkClaim {
 	if record == nil {
 		return nil

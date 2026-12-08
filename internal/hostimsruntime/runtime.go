@@ -28,9 +28,10 @@ type Access interface {
 }
 
 type Config struct {
-	DeviceID string
-	IMS      ims.Config
-	Prepare  func(context.Context) (Access, error)
+	DeviceID            string
+	IMS                 ims.Config
+	Prepare             func(context.Context) (Access, error)
+	HealthCheckInterval time.Duration
 	// Diagnostic receives private causes for a trusted, constant-label logger.
 	// Causes must never be placed in public runtime state or protocol logs.
 	Diagnostic func(stage string, cause error)
@@ -87,16 +88,17 @@ type operation struct {
 // operation gate; it is never held across external I/O. A canceled caller does
 // not abandon the worker or any late Access/session that it returns.
 type Runtime struct {
-	mu         sync.Mutex
-	config     Config
-	provider   providerFactory
-	readCard   cardReader
-	state      State
-	failure    string
-	op         *operation
-	access     Access
-	session    vowifi.IMSSession
-	generation uint64
+	mu          sync.Mutex
+	config      Config
+	provider    providerFactory
+	readCard    cardReader
+	state       State
+	failure     string
+	op          *operation
+	access      Access
+	session     vowifi.IMSSession
+	generation  uint64
+	watchCancel context.CancelFunc
 }
 
 const cleanupTimeout = 15 * time.Second
@@ -290,7 +292,83 @@ func (r *Runtime) runStart(op *operation) {
 		return
 	}
 	r.completeLocked(op, nil, Ready, "")
+	watchCtx, watchCancel := context.WithCancel(context.Background())
+	r.stopWatchLocked()
+	r.watchCancel = watchCancel
+	gen, sess, acc := r.generation, r.session, r.access
 	r.mu.Unlock()
+	go r.watchReady(watchCtx, gen, sess, acc)
+}
+
+func (r *Runtime) stopWatchLocked() {
+	if r.watchCancel != nil {
+		r.watchCancel()
+		r.watchCancel = nil
+	}
+}
+
+func (r *Runtime) watchReady(ctx context.Context, generation uint64, session vowifi.IMSSession, access Access) {
+	markLost := func(stage string, cause error) {
+		if cause != nil {
+			r.diagnose(stage, cause)
+		}
+		r.mu.Lock()
+		if r.state == Ready && r.generation == generation && r.op == nil {
+			r.state, r.failure = Failed, "registration_lost"
+		}
+		r.mu.Unlock()
+	}
+	var failures <-chan error
+	if notifier, ok := session.(vowifi.RuntimeFailureNotifier); ok {
+		failures = notifier.Failures()
+	}
+	checker, hasChecker := access.(interface{ CheckBearerAlive(context.Context) error })
+	if failures == nil && !hasChecker {
+		return
+	}
+	var tickCh <-chan time.Time
+	if hasChecker {
+		interval := r.config.HealthCheckInterval
+		if interval <= 0 {
+			interval = 5 * time.Second
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		tickCh = ticker.C
+	}
+	consecutiveFailures := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case err, ok := <-failures:
+			if !ok {
+				failures = nil
+				if !hasChecker {
+					return
+				}
+				continue
+			}
+			markLost("session_failure", err)
+			return
+		case <-tickCh:
+			checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := checker.CheckBearerAlive(checkCtx)
+			cancel()
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				consecutiveFailures = 0
+				continue
+			}
+			consecutiveFailures++
+			if consecutiveFailures >= 2 {
+				markLost("bearer_health", err)
+				return
+			}
+		}
+	}
 }
 
 func (r *Runtime) diagnose(stage string, cause error) {
@@ -335,13 +413,14 @@ func (r *Runtime) failStart(op *operation, primary error, failure string) {
 // cleanup is called only by the single operation worker. A failed session
 // close keeps BOTH references: access cannot be torn down under live IMS I/O.
 func (r *Runtime) cleanup() error {
-	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
-	defer cancel()
 	r.mu.Lock()
 	session, access := r.session, r.access
 	r.mu.Unlock()
 	if !nilValue(session) {
-		if err := session.Close(ctx); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		err := session.Close(ctx)
+		cancel()
+		if err != nil {
 			r.diagnose("session_close", err)
 			return ErrCleanup
 		}
@@ -350,7 +429,10 @@ func (r *Runtime) cleanup() error {
 		r.mu.Unlock()
 	}
 	if !nilValue(access) {
-		if err := access.Close(ctx); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+		err := access.Close(ctx)
+		cancel()
+		if err != nil {
 			r.diagnose("access_close", err)
 			return ErrCleanup
 		}
@@ -362,6 +444,9 @@ func (r *Runtime) cleanup() error {
 }
 
 func (r *Runtime) completeLocked(op *operation, err error, state State, failure string) {
+	if state != Ready {
+		r.stopWatchLocked()
+	}
 	op.err = err
 	r.state, r.failure, r.op = state, failure, nil
 	close(op.done)
@@ -395,10 +480,12 @@ func (r *Runtime) Stop(ctx context.Context) error {
 		}
 	}
 	if nilValue(r.session) && nilValue(r.access) {
+		r.stopWatchLocked()
 		r.state, r.failure = Stopped, ""
 		r.mu.Unlock()
 		return nil
 	}
+	r.stopWatchLocked()
 	op = &operation{done: make(chan struct{})}
 	r.generation++
 	r.op, r.state, r.failure = op, Stopping, ""

@@ -42,6 +42,7 @@ type bearerClaim struct {
 type claimRecord struct {
 	Version                            int
 	Token, Binding, Owner, Modem, Path string
+	CardBinding                        string `json:",omitempty"`
 	Before                             []string
 	Options                            BearerOptions
 	Family                             uint32
@@ -332,7 +333,8 @@ func (p *BearerPool) Acquire(ctx context.Context, s Selection, options BearerOpt
 		return nil, ErrJournal
 	}
 	r := claimRecord{Version: 1, Token: hex.EncodeToString(token[:]), Binding: s.fingerprint, Owner: snapshot.Owner, Modem: snapshot.Path,
-		Before: append([]string(nil), snapshot.Bearers...), Options: options, Family: family, Stage: "reserved"}
+		CardBinding: snapshot.Binding.cardFingerprint(),
+		Before:      append([]string(nil), snapshot.Bearers...), Options: options, Family: family, Stage: "reserved"}
 	c.mu.Lock()
 	err = p.saveLocked(ctx, s.key, c, r)
 	c.mu.Unlock()
@@ -555,6 +557,61 @@ func (p *BearerPool) mutate(ctx context.Context, s Selection, c *bearerClaim, op
 	}
 }
 
+func (p *BearerPool) canRetireGoneBearer(ctx context.Context, s Selection, r claimRecord) bool {
+	if r.Pending != "" || r.SIMPending || r.SIMUncertain || r.RuntimePending || r.RuntimeUncertain || r.Network != nil || r.Path == "" {
+		return false
+	}
+	if r.Binding == s.fingerprint && r.Owner == s.snapshot.Owner {
+		if snapshot, err := p.verify(ctx, s); err == nil {
+			for _, path := range snapshot.Bearers {
+				if path == r.Path {
+					return false
+				}
+			}
+			return p.conflicts(ctx, s, snapshot, r.Options, "") == nil
+		}
+	}
+	paths, err := p.backend.Modems(ctx)
+	if err != nil || len(paths) > 64 {
+		return false
+	}
+	var modemPath string
+	count := 0
+	for candidate, equipment := range paths {
+		if objectPath(candidate, "Modem") && equipment == s.snapshot.Binding.Equipment {
+			modemPath = candidate
+			count++
+		}
+	}
+	if count != 1 {
+		return false
+	}
+	current, err := p.backend.Modem(ctx, modemPath)
+	if err != nil || current.Path != modemPath || !validOwner(current.Owner) || !current.Binding.valid() || current.Owner == r.Owner {
+		return false
+	}
+	if current.Binding.Equipment != s.snapshot.Binding.Equipment ||
+		current.Binding.ICCID == "" || current.Binding.ICCID != s.snapshot.Binding.ICCID ||
+		current.Binding.IMSI == "" || current.Binding.IMSI != s.snapshot.Binding.IMSI ||
+		current.Binding.Slot != s.snapshot.Binding.Slot {
+		return false
+	}
+	if r.CardBinding != "" {
+		if r.CardBinding != current.Binding.cardFingerprint() {
+			return false
+		}
+	} else if r.Binding != s.fingerprint {
+		return false
+	}
+	for _, path := range current.Bearers {
+		if path == r.Path {
+			return false
+		}
+	}
+	curSel := Selection{pool: p, snapshot: current, key: s.key, fingerprint: current.Binding.fingerprint(current.Owner, current.Path)}
+	return p.conflicts(ctx, curSel, current, r.Options, "") == nil
+}
+
 func (p *BearerPool) cleanup(ctx context.Context, s Selection, c *bearerClaim) error {
 	c.mu.Lock()
 	r := c.record
@@ -578,6 +635,9 @@ func (p *BearerPool) cleanup(ctx context.Context, s Selection, c *bearerClaim) e
 	}
 	bearer, err := p.owned(ctx, s, c)
 	if err != nil {
+		if (errors.Is(err, ErrChanged) || errors.Is(err, ErrUncertain)) && p.canRetireGoneBearer(ctx, s, r) {
+			return p.clear(ctx, s.key, c)
+		}
 		return err
 	}
 	if bearer.Connected {
@@ -678,7 +738,7 @@ func decodeClaim(raw []byte) (claimRecord, error) {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&r) != nil || r.Version != 1 || !hashString(r.Token) || !hashString(r.Binding) || !validOwner(r.Owner) || !objectPath(r.Modem, "Modem") || r.Path != "" && !objectPath(r.Path, "Bearer") || len(r.Before) > 64 {
+	if decoder.Decode(&r) != nil || r.Version != 1 || !hashString(r.Token) || !hashString(r.Binding) || (r.CardBinding != "" && !hashString(r.CardBinding)) || !validOwner(r.Owner) || !objectPath(r.Modem, "Modem") || r.Path != "" && !objectPath(r.Path, "Bearer") || len(r.Before) > 64 {
 		return r, ErrJournal
 	}
 	if decoder.Decode(new(any)) != io.EOF {

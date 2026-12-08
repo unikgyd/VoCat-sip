@@ -15,6 +15,8 @@ func TestMMConnectRejectsOnlyAcknowledgedMobileEquipmentFailures(t *testing.T) {
 	for _, failure := range []error{
 		dbus.Error{Name: mmService + ".Error.MobileEquipment.Ipv6OnlyAllowed", Body: []any{"private subscriber diagnostic"}},
 		&dbus.Error{Name: mmService + ".Error.MobileEquipment.MissingOrUnknownApn"},
+		dbus.Error{Name: mmService + ".Error.Core.Unsupported", Body: []any{"Multiplexing required but not supported"}},
+		&dbus.Error{Name: mmService + ".Error.Core.InvalidArgs"},
 	} {
 		got := modemManagerConnectError(failure)
 		if !errors.Is(got, ErrRejected) || strings.Contains(got.Error(), "private") {

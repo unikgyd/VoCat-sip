@@ -67,6 +67,9 @@ func (b cardBinding) valid() bool {
 func (b cardBinding) fingerprint(owner, path string) string {
 	return hashText(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d", owner, path, b.Equipment, b.Device, b.SIMPath, b.ICCID, b.IMSI, b.Physical, b.PhysicalToken, b.Slot))
 }
+func (b cardBinding) cardFingerprint() string {
+	return hashText(fmt.Sprintf("%s\x00%s\x00%s\x00%d", b.Equipment, b.ICCID, b.IMSI, b.Slot))
+}
 func (b cardBinding) Format(s fmt.State, _ rune) {
 	_, _ = io.WriteString(s, "<private cellular binding>")
 }

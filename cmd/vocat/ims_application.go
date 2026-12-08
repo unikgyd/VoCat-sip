@@ -60,6 +60,12 @@ func configureHostIMSRuntime(ctx context.Context, logger *slog.Logger, database 
 	manager := newDurableHostIMSController(hostimsruntime.New(hostimsruntime.Options{
 		Logger: logger.With("category", "host_ims"), Factory: factory.Factory,
 		OnState: func(ctx context.Context, state vowifi.State) error {
+			if logger != nil {
+				logger.Info("Host IMS state changed", "category", "host_ims", "device_id", state.DeviceID,
+					"phase", state.Phase, "registration", state.IMSRegistration,
+					"ims_ready", state.IMSReady, "sms_ready", state.SMSReady,
+					"attempt", state.Attempt, "error_class", state.LastErrorClass)
+			}
 			// Never project Host IMS into the Wi-Fi runtime table (or label its
 			// cellular bearer as an ePDG tunnel). The API reads its live owner.
 			if state.PhoneNumber == "" || state.ICCID == "" {

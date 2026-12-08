@@ -104,6 +104,15 @@ format setup writes its `qmi/raw_ip` sysfs attribute. The systemd unit retains
 `/run/vocat` is a private runtime directory. The compose file keeps `/sys`
 read-only and overlays `/sys/devices` writable for owned device setup.
 
+For qmi_wwan Host IMS multiplexing, verify raw-IP is enabled before ModemManager
+probes the USB function. A function probed with `qmi/raw_ip=N` can report
+`MaxActiveMultiplexedBearers=0` and reject every multiplexed Connect with
+`Core.Unsupported`. Change format only with the application stopped, no active
+bearers and the parent interface down, then reprobe ModemManager. A narrowly
+scoped udev rule may set `ATTR{qmi/raw_ip}="Y"` on the intended USB device's net
+add event; do not change another active modem's data format. Check that the
+rule matches the intended USB port/vendor/product after a real re-enumeration.
+
 Both shipping service definitions and compose allow 120 seconds for graceful
 exit. HTTP, data transfers/WDS, carrier signaling and media/device owners have
 separate bounded cleanup stages; a short supervisor grace period can otherwise
