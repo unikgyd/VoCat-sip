@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -102,8 +101,12 @@ func (k *linuxNetworkKernel) cleanupIdentity(ctx context.Context) (alive bool, e
 func cleanupNamespaceMatches(namespace *os.File, expected string) bool {
 	var stat unix.Stat_t
 	var filesystem unix.Statfs_t
-	return namespace != nil && unix.Fstat(int(namespace.Fd()), &stat) == nil && unix.Fstatfs(int(namespace.Fd()), &filesystem) == nil &&
-		filesystem.Type == unix.NSFS_MAGIC && hashText(fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)) == expected
+	if namespace == nil || unix.Fstat(int(namespace.Fd()), &stat) != nil || unix.Fstatfs(int(namespace.Fd()), &filesystem) != nil ||
+		filesystem.Type != unix.NSFS_MAGIC {
+		return false
+	}
+	identity, err := namespaceIdentityFromStat(stat)
+	return err == nil && identity == expected
 }
 
 func cleanupRouteSocketMatches(socket *nl.SocketHandle, expected uint64) bool {

@@ -502,3 +502,109 @@ func TestDeadOwnerPendingNetworkRetiresLiveLinkWithListeningSecurityScope(t *tes
 	}
 }
 
+func TestDeadOwnerPendingNetworkRetiresAfterHostReboot(t *testing.T) {
+	ctx := context.Background()
+	bootFile := filepath.Join(t.TempDir(), "boot_id")
+	if err := os.WriteFile(bootFile, []byte("11111111-1111-4111-8111-111111111111\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prevBootPath := kernelBootIDPath
+	kernelBootIDPath = bootFile
+	t.Cleanup(func() { kernelBootIDPath = prevBootPath })
+
+	pool, backend, journal, selection := bearerFixture(t)
+	bearer, driver, runtime, _ := networkModemFixture(t, true, pool, backend, journal, selection)
+	network := networkPrepare(t, bearer, driver, runtime)
+	table := network.record.Table
+	secDir := filepath.Join(t.TempDir(), "reservations")
+	sec, err := prepareKernelSecurityWith(ctx, network, secDir, func(r *securityClaim) (scopedXFRMAccess, scopedTCAccess, error) {
+		return openKernelSecurityDrivers(driver, r)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if sec.xfrm != nil {
+			sec.xfrm.Close()
+		}
+		if sec.tc != nil {
+			sec.tc.close()
+		}
+		if sec.reservations != nil {
+			sec.reservations.closeFDs()
+		}
+	})
+
+	if sec.xfrm != nil {
+		sec.xfrm.Close()
+		sec.xfrm = nil
+	}
+	if sec.tc != nil {
+		sec.tc.close()
+		sec.tc = nil
+	}
+	if sec.reservations != nil {
+		sec.reservations.closeFDs()
+		sec.reservations = nil
+	}
+
+	link, err := netlink.LinkByIndex(driver.index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := netlink.LinkDel(link); err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range []int{netlink.FAMILY_V4, netlink.FAMILY_V6} {
+		rules, err := driver.handle.RuleList(family)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range rules {
+			if rule.Table == table {
+				if err := driver.handle.RuleDel(&rule); err != nil {
+					t.Fatalf("RuleDel failed: %v", err)
+				}
+			}
+		}
+	}
+
+	// Simulate tmpfs wipe of /run/lock and a new kernel boot_id with identical
+	// /proc/self/ns/net Dev:Ino.
+	entries, err := os.ReadDir(secDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if err := os.Remove(filepath.Join(secDir, entry.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(bootFile, []byte("22222222-2222-4222-8222-222222222222\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	backend.mu.Lock()
+	m := backend.modems[selection.snapshot.Path]
+	m.Owner = ":1.99"
+	m.Bearers = nil
+	backend.modems[selection.snapshot.Path] = m
+	backend.mu.Unlock()
+
+	pool2, sel2 := restartBearerPool(t, pool, backend, journal, selection)
+	owner, err := pool2.RecoveryCleanup(ctx, sel2)
+	if err != nil || owner == nil {
+		t.Fatalf("RecoveryCleanup failed: owner=%v err=%v", owner, err)
+	}
+	if err := retireDeadOwnerPendingNetworkWith(ctx, owner, secDir); err != nil {
+		t.Fatalf("retireDeadOwnerPendingNetworkWith failed: %v", err)
+	}
+	owner.networkRecovery = retiredNetworkCleanup{}
+	if err := owner.Close(ctx); err != nil {
+		t.Fatalf("owner.Close failed: %v", err)
+	}
+	if pool2.HasPendingClaim(sel2) || len(journal.values) != 0 {
+		t.Fatalf("pending claim remained after host reboot recovery: claims=%d", len(journal.values))
+	}
+}
+

@@ -56,12 +56,34 @@ type linuxNetworkKernel struct {
 	up                                 bool
 }
 
+var kernelBootIDPath = "/proc/sys/kernel/random/boot_id"
+
+func kernelBootID() (string, error) {
+	raw, err := os.ReadFile(kernelBootIDPath)
+	if err != nil {
+		return "", ErrNetwork
+	}
+	id := strings.TrimSpace(string(raw))
+	if id == "" {
+		return "", ErrNetwork
+	}
+	return id, nil
+}
+
 func namespaceIdentity(path string) (string, error) {
 	var stat unix.Stat_t
 	if unix.Stat(path, &stat) != nil {
 		return "", ErrNetwork
 	}
-	return hashText(fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)), nil
+	return namespaceIdentityFromStat(stat)
+}
+
+func namespaceIdentityFromStat(stat unix.Stat_t) (string, error) {
+	bootID, err := kernelBootID()
+	if err != nil {
+		return "", err
+	}
+	return hashText(fmt.Sprintf("%s:%d:%d", bootID, stat.Dev, stat.Ino)), nil
 }
 func openLinuxNetworkKernel(lease *BearerLease, fixture bool) (*linuxNetworkKernel, error) {
 	if lease == nil || !validInterface(lease.configuration.Interface) {
