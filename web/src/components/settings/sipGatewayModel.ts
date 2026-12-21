@@ -8,6 +8,7 @@ export interface SIPPeer { enabled: boolean; endpoint: string; inboundAuth: Peer
 export interface SIPPeerRuntime { enabled: boolean; endpoint: string; state: "disabled" | "configured" | "unavailable" }
 export interface SIPConfig { enabled: boolean; listen: string; realm: string; identityDomain: string; messagesEnabled: boolean; callsEnabled: boolean; algorithm: string; allowedCidrs: string[]; accounts: SIPAccount[]; carrierEnabled: boolean; carrierLines: CarrierLine[]; smsEnabled: boolean; peer?: SIPPeer | null }
 export interface SIPForm extends Omit<SIPConfig, "accounts" | "allowedCidrs" | "carrierLines" | "peer"> { networks: string; accounts: (SIPAccount & { key: string })[]; carrierLines: CarrierLineForm[]; peer: SIPPeer | null }
+export type SIPMode = "builtin" | "asterisk";
 
 export function emptySIPPeer(): SIPPeer {
   return { enabled: false, endpoint: "", inboundAuth: { username: "", password: "", hasPassword: false }, outboundAuth: { username: "", realm: "", password: "", hasPassword: false, algorithms: ["SHA-256"] }, allowCallsFromPeer: false, allowSmsFromPeer: false, allowCallsToPeer: false, allowSmsToPeer: false, outgoingLines: [], smsSendLines: [], incomingRoutes: [] };
@@ -77,6 +78,34 @@ function privateLiteralEndpoint(value: string): boolean {
   const parts = match[2].split(".").map(Number);
   return parts.every(part => part <= 255) && (parts[0] === 127 || parts[0] === 10 || parts[0] === 192 && parts[1] === 168 || parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31);
 }
+export function isSIPPeerEmpty(peer: SIPPeer | null): boolean {
+  if (!peer) return true;
+  return !peer.endpoint && !peer.inboundAuth.username && !peer.inboundAuth.password && !peer.inboundAuth.hasPassword &&
+    !peer.outboundAuth.username && !peer.outboundAuth.realm && !peer.outboundAuth.password && !peer.outboundAuth.hasPassword &&
+    !peer.allowCallsFromPeer && !peer.allowSmsFromPeer && !peer.allowCallsToPeer && !peer.allowSmsToPeer &&
+    !peer.outgoingLines.length && !peer.smsSendLines.length && !peer.incomingRoutes.length;
+}
+
+export function detectSIPMode(config: Pick<SIPConfig, "accounts" | "peer">): SIPMode {
+  if (config.peer?.enabled === true) return "asterisk";
+  if (config.accounts.length === 0 && !isSIPPeerEmpty(config.peer || null)) return "asterisk";
+  return "builtin";
+}
+
+export function hasDualSIPConfig(form: Pick<SIPForm, "accounts" | "peer">): boolean {
+  return form.accounts.length > 0 && form.peer?.enabled === true;
+}
+
+export function switchSIPMode(form: SIPForm, mode: SIPMode): SIPForm {
+  if (mode === "asterisk") {
+    const accounts = form.accounts.filter(account => !(account.username === "" && !account.hasPassword));
+    const peer = form.peer ? { ...cloneSIPPeer(form.peer)!, enabled: true } : { ...emptySIPPeer(), enabled: true };
+    return { ...form, accounts, peer, callsEnabled: form.carrierEnabled ? true : form.callsEnabled };
+  }
+  const peer = form.peer && !isSIPPeerEmpty(form.peer) ? { ...cloneSIPPeer(form.peer)!, enabled: false } : null;
+  return { ...form, peer };
+}
+
 export function sipPeerFormError(peer: SIPPeer | null): string | null {
   if (!peer) return null;
   if (!peer.enabled && !peer.endpoint && !peer.inboundAuth.username && !peer.inboundAuth.password && !peer.outboundAuth.username && !peer.outboundAuth.realm && !peer.outboundAuth.password && !peer.allowCallsFromPeer && !peer.allowSmsFromPeer && !peer.allowCallsToPeer && !peer.allowSmsToPeer && !peer.outgoingLines.length && !peer.smsSendLines.length && !peer.incomingRoutes.length) return null;

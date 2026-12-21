@@ -22,7 +22,10 @@
   <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-Release-2088FF?style=flat-square&logo=githubactions&logoColor=white">
 </p>
 
-[English](../README.md) | **简体中文** | [العربية](README.ar.md) | [繁體中文](README.zh-TW.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Español](README.es.md) | [日本語](README.ja.md)
+[English](../README.md) | **简体中文**
+
+> [!NOTE]
+> 最新的 **VoCat-sip 与上游 VoCat 核心差异（SIP 网关 + Host IMS）**、**AI Agent 友好的 SIP 配置教程（内置 SIP / 对接 Asterisk）** 以及 **自动发布说明**，请直接阅读主文档 [README.md](../README.md)。本文档保留为早期中文参考资料。
 
 **VoCat-sip fork 自 [VoCat](https://github.com/MengMengCode/VoCat)，由 [unikgyd](https://github.com/unikgyd) 维护。** 上游 VoCat 的原作者保留原项目署名与版权。本仓库作为 [VoWin](https://github.com/unikgyd/VoWin) 的 Linux 端，主要以成熟的 VoWin 行为补齐 Linux 能力，并保留 VoCat 原有功能。
 
@@ -34,122 +37,24 @@ VoCat-sip 继承了上游面向 Quectel EC20/EC25 等蜂窝模组的 Web 控制�
 
 后端使用 Go 编写，界面采用 React 与 TypeScript 构建，生产环境前端被嵌入进 Go 二进制中。单个可执行文件即包含完整的 Web 应用，并使用 SQLite 进行持久化存储。
 
-## 当前开发状态（2026-10-27）
+## 核心新增能力（相比上游 VoCat）
 
-最新纯 Host IMS 接通音频、最终响应缺少重复 SDP 的修复、显式 Host IMS 自动任务及
-恢复验收见[通话与任务补充记录](VERIFICATION_20261027_HOSTIMS_CALL_TASKS.md)。
-后续纯 Host IMS 保持／恢复、来电自动接听、提示音播放、原通话 PCM 接管和双向录音已完成
-分项实测，见[高级通话验收](VERIFICATION_20261027_HOSTIMS_ADVANCED.md)。按键已确认提交，
-远端 IVR 识别与实际浏览器麦克风／扬声器仍单独验收。
-新增[切卡任务恢复验收](VERIFICATION_20261027_ESIM_TASKS.md)：修正 eUICC 管理 AID 误用和
-重启后缺少身份快照导致的恢复阻塞；已实测已安装配置的注册／回切，以及切卡后强杀主进程
-自动恢复原配置和偏好，被中断任务保持失败且不重放业务。
-后续[定时切卡与 LPA 边界验收](VERIFICATION_20261027_ESIM_BOUNDARIES.md)已通过真实时钟触发、
-完整请求写入后与卡片成功响应后两种强杀恢复；均重新核实原配置与偏好，未重放中断业务。
-新增[空数据库标准安装验收](VERIFICATION_20261027_FRESH_INSTALLER.md)：在显式隔离硬件下，
-首次生成管理员、初始密码仅打印一次，以及重装保留原密码／会话均通过；宿主机 AMR-NB 依赖已补装并验证。
-新增 [SIP 与纯 Host IMS 联合验收](VERIFICATION_20261027_HOSTIMS_SIP.md)：真实 Baresip 分机经
-纯 Host IMS 接通，接听者确认提示音和说话，手机 5／8 按键到达分机；SIP 发起短信已送达，
-人工 OK 回复入库并获授权 SIP 接收方确认。首次回拨无人接听的记录保留；随后
-[回拨复测](VERIFICATION_20261027_HOSTIMS_SIP_INCOMING.md)已通过 PCMA 分机接听、双向语音、
-按键 8 与另一分机取消振铃。素材播放结束触发分机 BYE，原通话均已清理；手机主动挂断路径另验收。
-新增 [QMI 代理故障实测](VERIFICATION_20261027_PROXY_LOSS.md)：代理实际强杀并自动重启后，
-原数据所有者保留屏障，公网查询返回 409；一次原卡复位后，由原所有者自行清理旧记录，
-再显式启用数据和公网查询通过。该次属于人工维护恢复。
-随后[可选自动恢复验收](VERIFICATION_20261027_PROXY_AUTO.md)补上原所有者独立观察及
-DMS 客户端释放；最终候选通过 2115 项 Go、85 次关键竞态和四架构构建，一次真实代理
-强杀后约 62 秒自动恢复供网与 IPv6 公网查询。前两次失败和维护还原均保留。
-新增[默认 Compose 空闲所有者复测](VERIFICATION_20261027_COMPOSE_OWNER_IDLE.md)：真实强杀后
-默认策略自动重启，再显式启用数据及 IPv6 公网查询通过；不代表活动数据所有者死亡恢复。
+**VoCat-sip 相比上游 VoCat 多出来的核心能力就是两项：**
 
-新增[SIP 手机挂断复测](VERIFICATION_20261027_SIP_LIFECYCLE.md)：手机主动挂断已传到分机，
-但一条原媒体路由未随通话清掉，整会话停止才确认释放；该失败保留。
-[有界清理重试候选](VERIFICATION_20261027_SIP_CLEANUP_RETRY.md)已通过 2118 项 Go、125 次关键
-竞态、内核／vet 与四架构构建；初次五分钟无回拨的记录保留。
-[后续真实回拨与 Linux 分机复测](VERIFICATION_20261028_SIP_FOLLOWUP.md)已确认手机挂断传递、
-按键 8、完整录音，以及整会话停止前的原媒体路由清理。真实分机的双方 BYE 与振铃 CANCEL
-均通过；初次进程强杀的失败记录保留。
-新增[原对话存活探测](VERIFICATION_20261028_SIP_DIALOG_LIVENESS.md)，统一通过 2128 项 Go、245 次
-关键竞态和四架构构建；真实 Linux 内线主／被叫强杀后均约 60 秒自动清理，旧构建 80 秒
-对照仍需人工挂断。随后[重启、无 RTP 与断网复测](VERIFICATION_20261028_SIP_SESSION_FAULTS.md)
-修复旧目标 404／410 误判，统一通过 2130 项 Go、255 次关键竞态与四架构构建；真实内线
-双方重启、无 RTP 保活并恢复原通话、断网自动清理和后续通话跨旧清理窗口均通过。
-新增[固定 Asterisk 长会话与故障复测](VERIFICATION_20261028_ASTERISK_SESSION.md)，
-修复短信保活逻辑地址，统一通过 2131 项 Go 及 SHA-256／MD5 真实隔离 PBX 互通；
-两条无音频注入通话保持 67 秒，双方向 PBX 重启／退出均约 30／62 秒自动清理并可新建通话。
-本轮运营商后端为模拟实现，真实运营商联合故障仍需实测。
-后续[默认 Compose 活动数据代理故障实测](VERIFICATION_20261028_COMPOSE_PROXY_ACTIVE.md)
-已通过真实 IPv4、IPv6 与双栈恢复，沿用默认重启／健康策略，显式启用原所有者恢复；
-测试使用匹配修补版 ModemManager。还原发行版服务时发生一次崩溃，原环境随后已恢复，
-失败记录保留；活动所有者自身退出和原版依赖可靠性仍待补齐。
-用户因远程使用电脑要求暂跳网页实体音频，浏览器未实际拨号。
+1. **SIP 网关（SIP Gateway）**：支持 **VoCat 自带 SIP**（软电话直连注册）和 **对接 Asterisk**（固定 UDP PJSIP 中继）两种模式，桥接蜂窝 / VoWiFi 语音通话与短信。
+2. **Host IMS（主机级蜂窝 IMS）**：在 Linux 主机端直接承载蜂窝 VoLTE 语音（RTP / AMR-NB）与 SMSoIP（基于 QMI / QMAP），不依赖 VoWiFi，支持多模组独立运行与崩溃 / 重启自愈。
 
-本 fork 作为 Linux 客户端，参考成熟的 [VoWin](https://github.com/unikgyd/VoWin) 补齐能力，
-同时保留现有 Linux 功能。通话与音频、多模组与恢复、管理与通知三个方向均在范围内。
+完整的 **AI Agent 友好的 SIP 配置教程** 请见主文档 [README.md](../README.md)。
 
-QDC507 按 VoWin 当前方案使用纯 **Host IMS**，由主机负责 IMS 会话、短信与 RTP／AMR
-媒体。旧 QDC507 ADB／D4／UAC 语音桥接已废弃，不属于本次 Linux 补齐目标。
+本 fork 作为 Linux 客户端，参考成熟的 [VoWin](https://github.com/unikgyd/VoWin) 补齐能力，同时保留现有 Linux 功能。QDC507 按 VoWin 当前方案使用纯 **Host IMS**，由主机负责 IMS 会话、短信与 RTP／AMR 媒体。旧 QDC507 ADB／D4／UAC 语音桥接已废弃，不属于本次 Linux 补齐目标。
 
 | 方向 | 当前源码状态 |
 | --- | --- |
 | 通话与音频 | 已接入网页电话、同物理设备 USB PCM、SIP 分机／peer、RFC 4733 按键。 |
 | 多模组与恢复 | 已有独立运行时所有权、Host IMS、按卡 ePDG 历史与持久重试准入。 |
-| 独立接入 | 已实现按 ICCID 保存蜂窝／Wi-Fi 意愿、默认选路、原会话归属、分别重连和界面；统一软件测试与构建已通过。 |
+| 独立接入 | 已实现按 ICCID 保存蜂窝／Wi-Fi 意愿、默认选路、原会话归属、分别重连和界面。 |
 | 管理 | 保留 eSIM、USSD、网络／代理、任务、短信 API 和通知；已接逐卡启动、Host IMS 实时身份、原数据会话／传输清理、任务持久恢复、Host IMS 交接及共存模式的数据／代理控制。 |
-| 高级通话 | 已接 IMS 保持／恢复、legacy SIP INFO、按卡延时接听、留言导入／播放、网页接管、录音及独立 RTCP／媒体统计；已验证的软件范围见验收记录。 |
-| Linux 实机 | QDC507／电信 Host IMS 与 EC20／DITO VoWiFi 已同时注册；纯 Host IMS 短信收到状态码 0 的运营商送达报告；后续 AMR 通话已接通并有双向 RTP，接听者确认短音清楚且说了话。 |
-| 后续实测 | 已通过真实 Baresip 分机双向媒体／转码、RTCP 和按键、局域网 MESSAGE 确认／防重、物理 USB PCM 读写、已安装 eSIM 配置往返切换及四种留言格式导入的分项检查。 |
-| 蜂窝数据出口 | 电信 CTNET 的 IPv6、IPv4V6 和 IPv4 已通过 HTTP／SOCKS5 认证代理的真实 HTTPS、IPv4／IPv6 公网地址查询及原数据资源清理。 |
-| QMI 代理故障 | 可选原所有者恢复已通过真实代理强杀，保留原主进程／所有者并恢复公网查询；原生范围见下方独立记录。 |
-| 原生监督恢复 | [真实双栈 owner／proxy 强杀](VERIFICATION_20261028_NATIVE_SUPERVISION.md)已通过，修复运行中 `Requires` 连带退出，保留严格启动检查；其他地址族和受保护接入联合故障仍另验收。 |
-| 活动数据所有者退出 | [默认 Compose 的 IPv4／IPv6／双栈实测](VERIFICATION_20261028_COMPOSE_OWNER_ACTIVE.md)已通过替代进程恢复，保留原主进程和代理；要求完整宿主记录和单次受控复位，保留 IPv6 基线维护及修补版 MM 的限定。 |
-| 原生安装 | 限定场景下的真实 systemd 安装、失败升级回滚、原管理员保留和共享锁保留已通过。 |
-| 高级实机通话 | 纯 Host IMS 保持／恢复、来电自动接听、提示音播放、网页电话 PCM 接管和完整双声道录音已通过限定场景；协商按键已获提交确认。 |
-| SIP 运营商实测 | PCMU 外呼与 PCMA 入呼经纯 Host IMS AMR 接通，双向语音、手机按键回传、首接取消及分机挂断清理已通过；短信 OK 回复闭环已通过。 |
-| 尚待验收 | 实际浏览器音频、其他 SIP 挂断／故障场景、远端 IVR 识别、USB 通话媒体及其他故障／硬件／安装组合。 |
-
-首轮按先实现、最后统一测试的顺序，通过了 **2025 项原生 Go、2020 项静态 Go、79 项前端、
-132 次关键竞态、41 项隔离内核检查、vet 和四个 Linux 构建**。跳过项、保留的失败与
-实机边界见[统一软件验收记录](VERIFICATION_20261026.md)。随后进行的 NAS 实机测试、
-兼容性修复、通话结果和回滚见[Linux 实机验收记录](VERIFICATION_20261027_LIVE.md)。
-后续场景、实测发现的问题与剩余项目见[部署服务补充验收](VERIFICATION_20261027_FOLLOWUP.md)。
-最新候选的 2057 项 Go 检查、竞态／内核检查、双架构构建、真实数据出口、依赖要求和
-发布权限检查见[IPv6 与双栈验收](VERIFICATION_20261027_IPV6.md)。
-后续 2,062 个 Go 测试、真实 systemd 升级回滚及 IPv4／IPv6 公网查询修复见
-[原生安装补充验收](VERIFICATION_20261027_NATIVE.md)。
-原 EC20／DITO SIM 在隔离 Docker 容器中经过真实 SIGKILL 后，按保存的连接设置恢复了
-隧道和 IMS 注册；经过、清理及宿主网络崩溃恢复的剩余边界见
-[容器崩溃补充验收](VERIFICATION_20261027_CRASH.md)。
-[QMI 归属对照](VERIFICATION_20261027_QMI_OWNERSHIP.md)补充了新客户端读取 IPv4／IPv6／
-双栈状态的 14 次实机观察；该阶段尚未注入真实崩溃，后续恢复结果见下方记录。
-新增[普通数据持久化保护](DATA_OWNERSHIP_FENCE.md)：按原卡启动 QMI 前先记录所有者，
-未确认释放的记录阻止新进程接管；恢复仍须由可证明的原始所有者完成。
-可选[独立数据所有者](DATA_OWNER.md)现已完成宿主网络命名空间内的主进程真实 SIGKILL、
-IPv4／IPv6／双栈自动恢复与原网络清理，见[完整记录](VERIFICATION_20261027_DATA_OWNER.md)。
-原电信卡的 Host IMS 也完成一次保持宿主网络与原 ModemManager 的主进程 SIGKILL，
-约 45.8 秒自动恢复真实注册；原生 IMS 设置已恢复，见[实测记录](VERIFICATION_20261027_HOSTIMS_PROCESS.md)。
-该阶段未验收数据所有者自身崩溃；MM／主机重启和断电恢复仍另列验收。
-后续[活动所有者强杀实测](VERIFICATION_20261028_COMPOSE_OWNER_ACTIVE.md)已补齐完整记录下的
-IPv4／IPv6／双栈替代进程恢复和公网查询。首次 IPv6 DNS 失败、故障前单独维护重启及
-IPv6 写入字节观测缺口均保留；未知启动结果、主机断电和原生监督连带退出仍另验收。
-新增[原生数据所有者与 DNS 验收](VERIFICATION_20261027_NATIVE_OWNER_DNS.md)：真实 systemd
-IPv4／双栈 IPv4 恢复及蜂窝 DNS 修复已通过；随后 IPv6 崩溃测试发现自动启动的 QMI
-代理会随主服务退出。已补独立代理服务与启动就绪检查。
-后续[独立原生部署检查](VERIFICATION_20261027_NATIVE_INDEPENDENT.md)已通过真实受限代理单元、
-客户端崩溃隔离及空库管理员／服务初始化；正常停启后原密码与会话保留，临时安装已清理。
-这些隔离检查不替代运营商恢复及标准安装脚本的空机验收。
-随后[原生三服务实测](VERIFICATION_20261027_NATIVE_COLD.md)已通过 IPv4、IPv6 和双栈
-主进程 SIGKILL 自动恢复，原失败现场也已受控恢复。初始 IPv6 不回包仍需单独维护重启，
-这一初始化问题尚未解决，不能计为自动修复。
-新增[通话空闲判断与运营商复测](VERIFICATION_20261027_CALL_IDLE.md)：已修正非语音 CLCC
-记录误阻拦线路／任务的问题，真实手动与定时注册、三种数据恢复及 VoWiFi 连接均通过。
-电信卡一条短信获模块接受，一次模块拨号振铃后清理；短信送达和接通媒体仍未确认。
-菲律宾卡未拨号、未发短信。
-
-新增[纯 Host IMS 复测](VERIFICATION_20261027_PURE_HOSTIMS.md)：已更正 QDC507 目标并补上
-原卡 UIM 的短信中心读取。冻结候选通过 2,086 项 Go 用例、120 次相关并发检查、内核检查、
-vet 和四种构建；一条纯 Host IMS 短信获 IMS 接受，并收到运营商送达报告。此前 module／
-ADB 音频和模块短信均不计入 Host IMS 验收，接通音频仍待实测。
+| 高级通话 | 已接 IMS 保持／恢复、legacy SIP INFO、按卡延时接听、留言导入／播放、网页接管、录音及独立 RTCP／媒体统计。 |
 
 完整差异见[能力并集清单](FEATURE_UNION.md)，接入边界见[独立接入说明](INDEPENDENT_ACCESS.md)，
 上线步骤、固定产物、鉴权、备份升级和回滚见[部署与运行手册](DEPLOYMENT_RUNBOOK.zh-CN.md)。

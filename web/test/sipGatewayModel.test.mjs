@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 const source = await readFile(new URL("../src/components/settings/sipGatewayModel.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } });
-const { emptySIPPeer, cloneSIPPeer, adoptSIPConfig, serializeSIPForm, updateSIPAccount, updateSIPRealm, updatePeerInbound, updatePeerOutbound, restrictPeerLines, sipPeerFormError, sipPeerStatus } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputText).toString("base64")}`);
+const { emptySIPPeer, cloneSIPPeer, adoptSIPConfig, serializeSIPForm, updateSIPAccount, updateSIPRealm, updatePeerInbound, updatePeerOutbound, restrictPeerLines, isSIPPeerEmpty, detectSIPMode, hasDualSIPConfig, switchSIPMode, sipPeerFormError, sipPeerStatus } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputText).toString("base64")}`);
 const base = () => ({ enabled: false, listen: "127.0.0.1:15060", realm: "vocat", identityDomain: "", algorithm: "SHA-256", allowedCidrs: ["127.0.0.0/8"], accounts: [], carrierLines: [], messagesEnabled: false, callsEnabled: false, carrierEnabled: false, smsEnabled: false });
 const peer = () => ({ ...emptySIPPeer(), enabled: true, endpoint: "127.0.0.1:25060", inboundAuth: { username: "pbx-in", hasPassword: true, password: "never-copy-from-response" }, outboundAuth: { username: "gateway-out", realm: "pbx-realm", hasPassword: true, password: "never-copy-outbound-secret", algorithms: ["SHA-256", "MD5"] }, allowCallsFromPeer: true, allowSmsFromPeer: true, allowCallsToPeer: true, allowSmsToPeer: true, outgoingLines: ["modem-a", "modem-b"], smsSendLines: ["modem-b"], incomingRoutes: [{ deviceId: "modem-a", callTarget: "600", smsTarget: "messages" }, { deviceId: "modem-b", callTarget: "601", smsTarget: "" }] });
 test("legacy settings preserve absent peer without inventing endpoint, account or permissions", () => {
@@ -127,4 +127,40 @@ test("local credential edits preserve explicit same password while renamed users
   assert.equal(changed.peer.inboundAuth.hasPassword, false);
   assert.equal(changed.peer.outboundAuth.hasPassword, true);
   assert.equal(form.accounts[0].hasPassword, true, "editing must not mutate the last-saved form");
+});
+
+test("detectSIPMode and isSIPPeerEmpty classify builtin, asterisk and empty configs safely", () => {
+  assert.equal(isSIPPeerEmpty(null), true);
+  assert.equal(isSIPPeerEmpty(emptySIPPeer()), true);
+  assert.equal(isSIPPeerEmpty({ ...emptySIPPeer(), endpoint: "10.0.0.2:5060" }), false);
+  assert.equal(detectSIPMode({ accounts: [], peer: null }), "builtin");
+  assert.equal(detectSIPMode({ accounts: [{ username: "1001" }], peer: null }), "builtin");
+  assert.equal(detectSIPMode({ accounts: [], peer: { ...emptySIPPeer(), endpoint: "10.0.0.2:5060", enabled: false } }), "asterisk");
+  assert.equal(detectSIPMode({ accounts: [{ username: "1001" }], peer: { ...emptySIPPeer(), enabled: true } }), "asterisk");
+  assert.equal(hasDualSIPConfig({ accounts: [{ username: "1001" }], peer: { ...emptySIPPeer(), enabled: true } }), true);
+  assert.equal(hasDualSIPConfig({ accounts: [], peer: { ...emptySIPPeer(), enabled: true } }), false);
+});
+
+test("switchSIPMode prepares Asterisk defaults without losing saved peer credentials or mutating source", () => {
+  const builtin = adoptSIPConfig({
+    ...base(),
+    carrierEnabled: true,
+    accounts: [{ username: "", displayName: "", hasPassword: false, allowMessages: false, allowCalls: false, outgoingLines: [], smsSendLines: [] }],
+  }, () => "draft-key");
+  const asterisk = switchSIPMode(builtin, "asterisk");
+  assert.equal(asterisk.accounts.length, 0);
+  assert.equal(asterisk.peer.enabled, true);
+  assert.equal(asterisk.callsEnabled, true);
+  assert.equal(builtin.peer, null);
+  assert.equal(builtin.accounts.length, 1);
+
+  const emptyBack = switchSIPMode(asterisk, "builtin");
+  assert.equal(emptyBack.peer, null);
+
+  const withSavedPeer = adoptSIPConfig({ ...base(), peer: peer() }, () => "peer-key");
+  const retainedBack = switchSIPMode(withSavedPeer, "builtin");
+  assert.equal(retainedBack.peer.enabled, false);
+  assert.equal(retainedBack.peer.inboundAuth.hasPassword, true);
+  assert.equal(retainedBack.peer.outboundAuth.hasPassword, true);
+  assert.equal(withSavedPeer.peer.enabled, true);
 });

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/public/favicon.svg" width="96" alt="Vocat">
+  <img src="web/public/favicon.svg" width="96" alt="VoCat-sip">
 </p>
 
 <h1 align="center">VoCat-sip</h1>
@@ -14,359 +14,432 @@
 </p>
 
 <p align="center">
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-amd64_%7C_386_%7C_arm64_%7C_aarch64_%7C_armv7-FCC624?style=flat-square&logo=linux&logoColor=111111">
-  <img alt="Docker" src="https://img.shields.io/badge/Docker-Multi--Arch-2496ED?style=flat-square&logo=docker&logoColor=white">
-  <img alt="WiFi Calling" src="https://img.shields.io/badge/WiFi_Calling-IMS_SMS-7B1FA2?style=flat-square">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-amd64_%7C_arm64_%7C_armv7-FCC624?style=flat-square&logo=linux&logoColor=111111">
+  <img alt="Host IMS" src="https://img.shields.io/badge/Host_IMS-VoLTE_%2B_SMSoIP-0EA5E9?style=flat-square">
+  <img alt="SIP Gateway" src="https://img.shields.io/badge/SIP_Gateway-Built--in_%7C_Asterisk-7B1FA2?style=flat-square">
   <img alt="eSIM" src="https://img.shields.io/badge/eSIM-LPA_%2F_eUICC-009688?style=flat-square">
-  <img alt="Telegram" src="https://img.shields.io/badge/Telegram-Bot-26A5E4?style=flat-square&logo=telegram&logoColor=white">
-  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-Release-2088FF?style=flat-square&logo=githubactions&logoColor=white">
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-Auto_Release-2088FF?style=flat-square&logo=githubactions&logoColor=white">
 </p>
 
-**English** | [简体中文](docs/README.zh-CN.md) | [العربية](docs/README.ar.md) | [繁體中文](docs/README.zh-TW.md) | [Français](docs/README.fr.md) | [Русский](docs/README.ru.md) | [Español](docs/README.es.md) | [日本語](docs/README.ja.md)
+**VoCat-sip fork 自 [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat)，由 [unikgyd](https://github.com/unikgyd) 维护**，作为 [VoWin](https://github.com/unikgyd/VoWin) 的 Linux 端实现。
 
-**VoCat-sip is a fork of [VoCat](https://github.com/MengMengCode/VoCat), maintained by [unikgyd](https://github.com/unikgyd).** The original VoCat authors retain credit for the upstream project. This repository develops the Linux client alongside [VoWin](https://github.com/unikgyd/VoWin).
+> [!IMPORTANT]
+> **本仓库相比上游 VoCat 多出来的核心能力就是两项：**
+> 1. **SIP 网关（SIP Gateway）**：内置 **VoCat 自带 SIP**（软电话直连注册）和 **对接 Asterisk**（固定 UDP PJSIP 中继）两种模式，桥接蜂窝 / VoWiFi 语音通话与短信。
+> 2. **Host IMS（主机级蜂窝 IMS）**：在 Linux 主机侧直接承载蜂窝 VoLTE 语音（RTP / AMR-NB）与 SMSoIP（基于 QMI / QMAP），不依赖 VoWiFi，支持多模组独立运行与崩溃 / 重启自愈。
 
-It inherits VoCat's web control panel and engineering toolkit for Quectel EC20/EC25-class and China Mobile ML307 series cellular modems, including modem discovery, live radio status, AT and USSD terminals, SMS, WiFi Calling, eSIM management, network selection, proxy routing, notifications and audit logs.
+### VoCat 与 VoCat-sip 对比
 
-The goal is the union of both clients' capabilities, with most implementation work
-in VoCat-sip. The original [research and evaluation license](LICENSE) and runtime
-authorization checks remain in force.
-
-Deployment: [installation, verification, backup and rollback runbook (中文)](docs/DEPLOYMENT_RUNBOOK.zh-CN.md).
-Support: [sponsorship and maintainer information](docs/SUPPORT.md).
-
-For pure Host IMS, keep the ModemManager backend available and use a verified dependency version. VoCat-sip independently supervises its shared QMI proxy and ordinary-data owner; these do not replace the IMS bearer backend. See [the service ownership decision](docs/HOST_IMS_DEPLOYMENT.md#service-ownership-and-modemmanager-policy).
-
-Use a fixed, verified candidate; the upstream `latest` image does not establish
-that this fork's changes are included. Dependency and IPv6 qualifications remain
-explicit in the [native supervision acceptance](docs/VERIFICATION_20261028_NATIVE_SUPERVISION.md).
-
-QDC507 uses pure **Host IMS**, following the current VoWin design. Its carrier
-calls, SMS and RTP/AMR audio run through the host IMS owner. The deprecated
-QDC507 ADB/D4/UAC voice bridge is outside this implementation target.
-
-## Development status — 2026-10-28
-
-| Area | Current source status |
-| --- | --- |
-| Calls and media | Web phone, physically paired USB PCM, SIP extension/peer bridges and negotiated RFC 4733 DTMF are wired. |
-| Multiple modems | Independent runtime ownership, Host IMS, per-SIM ePDG history and persistent IKE retry admission are present. |
-| Independent access | Per-ICCID cellular/Wi-Fi preferences, default routing, session ownership, reconnect controls and UI are implemented. Combined software tests and builds passed. |
-| Management | eSIM, USSD, network/proxy tools, scheduled tasks, SMS API and notification channels are retained. Per-SIM startup, live Host IMS identity, owned data/transfer cleanup, durable task restoration, Host IMS handover and coexistence-aware proxy/data controls are integrated. |
-| Advanced calls | IMS hold/resume, legacy SIP INFO, per-SIM delayed answering, imported playback, browser takeover, recording and separate RTCP/statistics are integrated. See the verification record for the tested software scope. |
-| Live Linux acceptance | QDC507/China Telecom Host IMS and EC20/DITO VoWiFi registered simultaneously. Pure Host IMS SMS received carrier delivery status 0. A later answered AMR call carried bidirectional RTP; the recipient confirmed clear tones and speaking. |
-| Further live acceptance | Real Baresip extension media/transcoding, RTCP and DTMF, LAN MESSAGE confirmation/deduplication, physical USB PCM I/O, an existing eSIM profile round trip and four prompt import formats passed their scoped checks. |
-| Cellular data export | Real CTNET IPv6, simultaneous IPv4/IPv6 and IPv4 HTTPS through authenticated HTTP/SOCKS5, IPv4/IPv6 public-IP queries and original data cleanup passed. |
-| QMI proxy fault | Opt-in original-owner recovery passed real proxy SIGKILL cases with original main/owner retained and fresh public queries. Native coverage is qualified by the separate report below. |
-| Native supervision | [Actual dual-stack owner/proxy faults](docs/VERIFICATION_20261028_NATIVE_SUPERVISION.md) passed after replacing runtime `Requires` coupling with `Wants` and strict startup checks. Other services stayed alive; additional family/protected-access combinations remain separate. |
-| Active data-owner death | [Shipping Compose IPv4/IPv6/dual-stack cases](docs/VERIFICATION_20261028_COMPOSE_OWNER_ACTIVE.md) recovered through a replacement owner, retaining the original main/proxy. Committed host receipts and one-shot physical recovery are required; IPv6 baseline maintenance and patched-manager qualifications apply. |
-| Native installation | Scoped real systemd installation, failed-upgrade rollback, original administrator preservation and shared-lock retention passed. |
-| Advanced live acceptance | Pure Host IMS hold/resume, incoming automatic answer, prompt playback, web-phone PCM takeover and complete stereo recordings passed scoped carrier checks. A negotiated key submission succeeded; remote IVR recognition remains separate. |
-| SIP carrier acceptance | Real Baresip PCMU outgoing and PCMA incoming calls through pure Host IMS AMR passed recipient-confirmed prompt/speech checks. Handset keys reached SIP; incoming first-answer cancellation and SIP-peer teardown passed. One SIP SMS was delivered and its human OK reply reached the authorized SIP recipient. |
-| Remaining acceptance | Actual browser audio, further SIP call-ending/fault scenarios, remote IVR recognition, USB call media and further failure/hardware/installation combinations. |
-
-The initial combined software run passed: **2,025 native Go tests, 2,020 static Go
-tests, 79 frontend tests, 132 selected race-test executions, 41 isolated kernel
-tests, vet and four Linux builds**. Skip counts, retained failures and hardware
-limits are recorded in [the verification report](docs/VERIFICATION_20261026.md).
-Implementation preceded testing as requested. The subsequent hardware findings,
-fixes, call result, cleanup and rollback are recorded in the
-[live Linux verification report](docs/VERIFICATION_20261027_LIVE.md).
-The [deployed-service follow-up](docs/VERIFICATION_20261027_FOLLOWUP.md) records
-the next acceptance scenarios, observed failures and remaining hardware work.
-The [IPv6 and dual-stack follow-up](docs/VERIFICATION_20261027_IPV6.md) records
-the latest candidate's 2,057 Go checks, race/kernel checks, amd64/arm64 builds,
-real data transfers, dependency requirements and shipping-permission evidence.
-The [native installation follow-up](docs/VERIFICATION_20261027_NATIVE.md) records
-the subsequent 2,062 Go checks, real systemd rollback and IPv4/IPv6 public-IP repair.
-The [isolated Docker crash follow-up](docs/VERIFICATION_20261027_CRASH.md) records
-real SIGKILL and saved-intent connection restoration on the original EC20/DITO
-SIM, with host-network crash recovery still listed separately.
-The [QMI ownership inquiry](docs/VERIFICATION_20261027_QMI_OWNERSHIP.md) records
-the fresh-client status observations that constrain ordinary-data recovery.
-The [ordinary-data ownership fence](docs/DATA_OWNERSHIP_FENCE.md) records ownership
-before a SIM-bound QMI start and prevents a new process from acknowledging or
-replacing an unresolved owner. With the optional [surviving owner](docs/DATA_OWNER.md),
-real host-network main-process SIGKILL and automatic IPv4/IPv6/dual-stack recovery
-passed the [new acceptance cases](docs/VERIFICATION_20261027_DATA_OWNER.md).
-Loss of the owner itself remains separate acceptance.
-The [Host IMS process-recovery follow-up](docs/VERIFICATION_20261027_HOSTIMS_PROCESS.md)
-also passed one active-main SIGKILL case with the original host namespace and
-ModemManager preserved; the authorized native IMS setting was restored afterward.
-The [native owner and DNS follow-up](docs/VERIFICATION_20261027_NATIVE_OWNER_DNS.md)
-adds real systemd IPv4/dual-stack recovery and a verified cellular DNS repair.
-A subsequent IPv6 crash exposed loss of an automatically launched QMI proxy;
-the independent proxy layout is implemented.
-The [independent native follow-up](docs/VERIFICATION_20261027_NATIVE_INDEPENDENT.md)
-adds actual protected proxy-unit execution and fresh administrator/server bootstrap,
-including credentials and sessions preserved across an orderly restart.
-The [cold native carrier run](docs/VERIFICATION_20261027_NATIVE_COLD.md) then
-passed real IPv4, IPv6 and dual-stack main-process SIGKILL recovery with all
-three shipping units. The earlier failed phase was restored; initial IPv6
-reachability still needed a separate maintenance reboot and remains a limitation.
-The [voice-idle and carrier follow-up](docs/VERIFICATION_20261027_CALL_IDLE.md)
-fixes non-voice CLCC classification and adds successful manual/clock registration,
-fresh native recovery, Wi-Fi IMS connectivity, one accepted CT SMS and one ringing
-module call. Recipient delivery and answered carrier media remain unconfirmed.
-
-The [pure Host IMS follow-up](docs/VERIFICATION_20261027_PURE_HOSTIMS.md) corrects
-the QDC507 scope and adds SIM-owned SMSC reading. Its frozen candidate passed
-2,086 Go cases, 120 selected race executions, kernel checks, vet and four builds.
-One pure Host IMS SMS was accepted and received a carrier delivery report.
-Earlier module/ADB audio and module SMS are excluded from Host IMS acceptance.
-The [Host IMS call and task follow-up](docs/VERIFICATION_20261027_HOSTIMS_CALL_TASKS.md)
-records the answered pure Host IMS AMR call, the empty-final-SDP fix, explicit
-Host IMS task selection, combined checks and scoped recovery results.
-The [advanced carrier follow-up](docs/VERIFICATION_20261027_HOSTIMS_ADVANCED.md)
-adds real hold/resume, incoming automatic answering, audible playback, same-call
-PCM takeover and call-bound recordings, plus authenticated recording API checks.
-The [installed-profile task follow-up](docs/VERIFICATION_20261027_ESIM_TASKS.md)
-fixes eUICC management-AID selection and cold task-recovery identity observation.
-A real registration/profile round trip and a separate post-switch SIGKILL restored
-the original profile and preferences without replaying the interrupted task.
-The [clock and EnableProfile boundary follow-up](docs/VERIFICATION_20261027_ESIM_BOUNDARIES.md)
-adds real scheduled profile dispatch and automatic recovery after separate
-request-write and successful-card-response SIGKILL checkpoints.
-The [fresh standard-installer follow-up](docs/VERIFICATION_20261027_FRESH_INSTALLER.md)
-adds empty-database administrator creation, one-time password output and
-session-preserving reinstall under explicit hardware isolation.
-The [SIP and pure Host IMS follow-up](docs/VERIFICATION_20261027_HOSTIMS_SIP.md)
-adds an answered extension-to-carrier call, handset keys received by the extension
-and a recipient-confirmed SMS/OK round trip. Its first callback was unanswered.
-The [answered callback follow-up](docs/VERIFICATION_20261027_HOSTIMS_SIP_INCOMING.md)
-subsequently passed PCMA incoming answer/media, handset key 8 and cancellation of
-the other ringing leg. Source EOF triggered endpoint BYE and cleanup;
-handset-initiated SIP bridge hangup remains separate.
-The [ordinary-data proxy-loss follow-up](docs/VERIFICATION_20261027_PROXY_LOSS.md)
-adds actual proxy SIGKILL, retained ownership and a rejected public query after
-proxy restart. Controlled original-modem maintenance restored data without a
-forced claim deletion; this is not automatic proxy-loss recovery.
-The later [opt-in automatic recovery run](docs/VERIFICATION_20261027_PROXY_AUTO.md)
-adds an independent original-owner watch and fixes leaked DMS identity clients.
-Its final candidate passed 2,115 Go cases, 85 selected race executions, kernel/vet
-checks and four builds. One actual proxy fault restored data and an IPv6 public
-query automatically in about 62 seconds. The two earlier hardware failures and
-their controlled restoration remain recorded separately.
-The [shipping Compose follow-up](docs/VERIFICATION_20261027_COMPOSE_OWNER_IDLE.md)
-adds an actual idle-owner SIGKILL/automatic restart with default policies retained,
-then an explicit fresh connection and successful IPv6 public query. This does not
-recover a dead owner with an active data claim. The later
-[active-owner follow-up](docs/VERIFICATION_20261028_COMPOSE_OWNER_ACTIVE.md)
-adds that separate qualified path with real IPv4, IPv6 and dual-stack owner
-SIGKILLs, exact host cleanup and fresh public queries. Initial IPv6 DNS failure,
-separate pre-fault module maintenance and the missing IPv6 command-byte capture
-are retained. Legacy/unready records, host power loss and native supervision
-cascades remain separate.
-
-The [SIP handset-hangup follow-up](docs/VERIFICATION_20261027_SIP_LIFECYCLE.md)
-confirms handset termination reaching the SIP endpoint, but retains a failed
-per-call media-route cleanup case. Physical browser audio was deferred at the
-human's request; no browser carrier dial was submitted.
-The [bounded media cleanup candidate](docs/VERIFICATION_20261027_SIP_CLEANUP_RETRY.md)
-passed 2,118 Go cases, 125 selected race executions, kernel/vet checks and four
-builds. Its [answered callback follow-up](docs/VERIFICATION_20261028_SIP_FOLLOWUP.md)
-now confirms handset BYE propagation, digit 8, complete recording and original
-per-call media-route cleanup before session stop. Real Linux endpoint tests also
-passed caller/callee BYE and ringing CANCEL. The initial abrupt-process failure
-is retained. [Original-dialog liveness](docs/VERIFICATION_20261028_SIP_DIALOG_LIVENESS.md)
-now passed 2,128 Go cases, 245 selected race executions and actual Linux internal
-caller/callee process-death cleanup in about 60 seconds; the old-build control
-still required manual end after 80 seconds. Carrier-bound endpoint faults remain
-separate live work.
-The [registered-endpoint and network follow-up](docs/VERIFICATION_20261028_SIP_SESSION_FAULTS.md)
-fixes stale-target 404/410 handling and passed 2,130 Go cases, 255 selected race
-executions and five actual Linux scenarios: caller/callee restart, zero inbound
-RTP with same-call media recovery, silent UDP loss and a fresh call surviving the
-prior cleanup window. The old 80-second restart failure is retained.
-The [fixed-Asterisk follow-up](docs/VERIFICATION_20261028_ASTERISK_SESSION.md)
-repairs SMS-readiness addressing and passed 2,131 Go cases plus real isolated
-Asterisk SHA-256/MD5 call/SMS interoperability. Two silent dialogs survived 67
-seconds; bidirectional PBX restart and process-loss cleanup completed in about
-30 and 62 seconds, respectively. These use synthetic carrier backends; real
-carrier-bound fault combinations remain separate acceptance.
-The [shipping Compose data-recovery follow-up](docs/VERIFICATION_20261028_COMPOSE_PROXY_ACTIVE.md)
-passed real IPv4, IPv6 and dual-stack proxy loss with explicitly configured
-original-owner recovery and default restart/health settings. It used the matching
-patched ModemManager. The distribution manager crashed once during restoration;
-the original environment was subsequently restored, and that failure is retained.
-
-The backend uses Go, React/TypeScript is embedded in the production binary, and
-SQLite stores configuration and runtime history. See the
-[feature union checklist](docs/FEATURE_UNION.md),
-[independent-access design and remaining work](docs/INDEPENDENT_ACCESS.md), and
-[repository conventions](docs/REPOSITORY.md).
+| 能力 | 上游 VoCat | VoCat-sip（本仓库） |
+| --- | --- | --- |
+| 模组发现 / 射频 / AT / USSD / eSIM / 短信 / 通知 / VoWiFi | 支持 | **完整保留** |
+| **SIP 网关（VoCat 自带 SIP 分机）** | 无 | **新增**：软电话直连注册、多线路前缀选线、语音与短信桥接 |
+| **SIP 网关（对接 Asterisk / FreePBX）** | 无 | **新增**：固定 UDP 中继、双向 Digest 认证（SHA-256 / MD5）、逐线外呼与来电路由 |
+| **Host IMS（主机级蜂窝 VoLTE + SMSoIP）** | 无 | **新增**：主机端 QMI / QMAP + IMS 会话 + AMR-NB 媒体 + 死锁/重启自愈 |
+| **网页电话 / 自动接听 / 留言播放 / 双向录音** | 无 | **新增**：浏览器接管、stereo WAV 录音、RTCP 统计 |
+| **独立数据所有权（Data Owner）** | 无 | **新增**：按 ICCID 独立蜂窝/Wi-Fi 策略、重启/异常清理屏障 |
 
 <p align="center">
-  <img src="img/image.png" alt="VoCat device overview">
-  <img src="img/image-1.png" alt="VoCat management interface">
+  <img src="img/image.png" alt="VoCat-sip device overview">
+  <img src="img/image-1.png" alt="VoCat-sip management interface">
 </p>
 
-## Features
+---
 
-### Linux integration documentation
+## AI Agent 友好的 SIP 配置教程
 
-- [Host IMS application](docs/HOST_IMS_APPLICATION.md) and [ownership boundaries](docs/HOST_IMS.md).
-- [Explicit test SIM policy](docs/AUTHORIZED_TEST_SIMS.md) for a privately configured authorized subscriber.
-- [Host IMS deployment](docs/HOST_IMS_DEPLOYMENT.md), including existing IMS profiles, firmware handoff and the lab's ModemManager dependency fix.
-- [Host IMS restart cleanup](docs/HOST_IMS_RECOVERY.md), including confirmed journals and unresolved ownership fences.
-- [Final acceptance ledger](docs/PARITY_ACCEPTANCE.md), including the required evidence and remaining hardware acceptance.
-- [Cellular data ownership and handover](docs/CELLULAR_DATA_HANDOVER.md).
-- [Automatic task ownership and restoration](docs/AUTOMATIC_TASKS.md).
-- [Web phone](docs/WEB_PHONE.md), [USB module voice](docs/MODULE_VOICE.md), [AMR media](docs/AMR_MEDIA.md), and [DTMF](docs/SIP_DTMF.md).
-- [IMS hold/resume](docs/IMS_CALL_HOLD.md), including transaction and media ownership boundaries.
-- [RTCP and media statistics](docs/RTCP.md), including separate control endpoints and bearer cleanup.
-- [Automatic answering and message playback](docs/AUTO_ANSWER.md), including upload formats, timing and browser takeover.
-- [Call recordings](docs/CALL_RECORDINGS.md), including stereo PCM, retention, private storage and interrupted-file recovery.
-- [SIP gateway](docs/SIP_GATEWAY.md), [carrier calls](docs/CARRIER_OUTGOING.md), [incoming calls](docs/CARRIER_INCOMING.md), and [SMS bridge](docs/CARRIER_SMS.md).
-- [SMS query API](docs/SMS_API.md) and [ePDG discovery](docs/EPDG_DISCOVERY.md).
+本节按 **可执行、无歧义** 的方式编写，既适合人工操作，也方便 AI Agent 直接通过 API 和配置文件完成部署。
 
-Software wiring and synthetic or loopback evidence are distinct from hardware,
-softphone, carrier and installation acceptance. See the feature checklist above
-for the current boundaries.
+### 1. 模式选择
 
-| Area | What Vocat provides |
+在 Web 界面进入 **设置 → SIP 网关服务**，界面已拆分为两种清晰模式：
+
+- **VoCat 自带 SIP**（`builtin`）：软电话（Linphone / Zoiper / MicroSIP / Baresip 等）直接注册到 VoCat，适合单人或小团队快速使用。
+- **对接 Asterisk**（`asterisk`）：VoCat 通过固定 UDP 中继与 Asterisk / FreePBX 互通，适合已有 PBX 或需要统一分机、拨号计划、振铃组的场景。
+
+### 2. API 接口与认证速查
+
+| 用途 | 方法与路径 | 说明 |
+| --- | --- | --- |
+| 登录获取会话 | `POST /api/auth/login` | Body: `{"username":"admin","password":"..."}`，返回 Cookie 及 `csrf_token` |
+| 查询模组 `device_id` | `GET /api/devices` | 取出要绑定的模组 `id`（如 `ct-host`） |
+| 读取 SIP 配置与状态 | `GET /api/settings/sip` | 返回 `data.config` 和 `data.status`（包含 `running`、`peer.state`、`bindings`） |
+| 保存并生效 SIP 配置 | `PUT /api/settings/sip` | **写请求必须携带 Cookie 和请求头 `X-CSRF-Token: <csrf_token>`** |
+
+> [!TIP]
+> 后端 API 的 JSON 字段统一使用 `snake_case`。前端会自动在 `camelCase` 与 `snake_case` 之间转换，但直接调用 `PUT /api/settings/sip` 时必须使用下方模板中的 `snake_case` 字段名。
+
+示例（登录 + 获取 CSRF + 读取模组）：
+
+```bash
+BASE_URL="http://127.0.0.1:7575"
+COOKIE_JAR="/tmp/vocat.cookies"
+
+CSRF=$(curl -fsS -c "$COOKIE_JAR" -X POST "$BASE_URL/api/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"<YOUR_ADMIN_PASSWORD>"}' \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['csrf_token'])")
+
+curl -fsS -b "$COOKIE_JAR" "$BASE_URL/api/devices" | python3 -m json.tool
+```
+
+### 3. 硬性校验规则（AI Agent 必读）
+
+严格对应 `internal/sipgateway/config.go`、`peer_config.go` 与 `carrier_policy.go`：
+
+1. **密码长度**：所有 SIP 密码（分机密码、`inbound_auth.password`、`outbound_auth.password`）必须为 **12–128 字节**。
+2. **分机号格式**：本地分机 `accounts[*].username` 必须为 **2–12 位纯数字**（`^[0-9]{2,12}$`），不可重复。
+3. **固定中继端点**：`peer.endpoint` 必须是 **可信内网或回环字面量 `IP:端口`**（如 `10.0.0.2:5060`、`127.0.0.1:5060`、`[::1]:5060`），**禁止域名或 `sip:` URI**；必须与 `listen` 同协议族、不能指向 `listen` 自身，且必须被 `allowed_cidrs` 覆盖。
+4. **通话桥接三开关**：无论是内置分机还是 Asterisk 中继，走模组外呼/接听都必须同时开启：
+   - `calls_enabled: true`
+   - `carrier_enabled: true`
+   - 对应线路 `carrier_lines[*].allow_outgoing: true` / `allow_incoming: true`
+5. **短信桥接开关**：手机短信桥接使用 `sms_enabled: true` 及线路 `allow_sms_send` / `allow_sms_receive`；`messages_enabled` 仅用于内部分机之间互发文本消息，**不走 SIM**。
+6. **Asterisk 出站凭据必填条件**：只要启用 `allow_calls_from_peer`、`allow_calls_to_peer` 或 `allow_sms_to_peer` 中的任意一项，就必须配置 `peer.outbound_auth`（含 `username`、`realm`、`password`、`algorithms`）。原因是模组先挂断时，VoCat 需向 Asterisk 发起带 Digest 认证的 `BYE`。
+7. **入站目标格式**：`peer.incoming_routes[*].call_target` 和 `sms_target` 只能填**裸 user 部分**（如 `"600"`），不要填 `sip:600@10.0.0.2`。
+8. **修改 `realm` 的副作用**：修改 `realm` 会让已保存的本地分机密码和 `peer.inbound_auth` 密码全部失效，提交时必须重传对应明文密码。
+
+---
+
+### 4. 模式一：VoCat 自带 SIP（Built-in SIP）
+
+#### Web UI 步骤
+
+1. 打开 **设置 → SIP 网关服务**，打开右上角总开关。
+2. 选择部署模式：**VoCat 自带 SIP**。
+3. 确认监听地址（默认 `0.0.0.0:5060`）。
+4. 在 **分机账号** 中添加分机（如 `1001`，密码 ≥ 12 字节），打开该分机的 **分机通话** / **收发分机消息**。
+5. 开启 **分机通话**（`calls_enabled`）与 **模组通话桥接**（`carrier_enabled`），添加模组线路并勾选 **允许该线路外呼** / **来电通知分机** 及目标分机。
+6. 若需短信桥接，开启 **手机短信桥接**（`sms_enabled`），按卡勾选发送与接收分机。
+7. 点击 **保存 SIP 配置**。
+
+#### API JSON 模板（`PUT /api/settings/sip`）
+
+将 `<DEVICE_ID>` 和 `<STRONG_PASSWORD_12+_CHARS>` 替换为实际值：
+
+```json
+{
+  "enabled": true,
+  "listen": "0.0.0.0:5060",
+  "realm": "vocat",
+  "identity_domain": "",
+  "algorithm": "SHA-256",
+  "allowed_cidrs": [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "::1/128",
+    "fc00::/7"
+  ],
+  "messages_enabled": true,
+  "calls_enabled": true,
+  "carrier_enabled": true,
+  "sms_enabled": true,
+  "accounts": [
+    {
+      "username": "1001",
+      "display_name": "Phone 1",
+      "password": "<STRONG_PASSWORD_12+_CHARS>",
+      "has_password": false,
+      "allow_messages": true,
+      "allow_calls": true,
+      "outgoing_lines": ["<DEVICE_ID>"],
+      "sms_send_lines": ["<DEVICE_ID>"]
+    }
+  ],
+  "carrier_lines": [
+    {
+      "device_id": "<DEVICE_ID>",
+      "label": "Line 1",
+      "prefix": "81",
+      "default": true,
+      "allow_outgoing": true,
+      "allow_incoming": true,
+      "incoming_extensions": ["1001"],
+      "country_code": "86",
+      "national_number_length": 11,
+      "allow_sms_send": true,
+      "allow_sms_receive": true,
+      "sms_recipients": ["1001"]
+    }
+  ],
+  "peer": null
+}
+```
+
+#### 软电话注册参数
+
+| 参数 | 值 |
 | --- | --- |
-| Device management | Automatic serial/USB discovery, multiple modem support, friendly device names, live overview updates, module restart, flight mode, and USB networking mode controls. |
-| Radio and network | Registration status, operator, signal metrics, RSRP/RSRQ/SINR, network mode, band, channel, operator scanning, automatic or manual network selection, and LTE cell querying and single-cell lock/unlock (EARFCN/PCI). |
-| AT and USSD | Interactive AT terminal, command history, raw modem responses, USSD start/continue/cancel flows, and clear modem error reporting. |
-| SMS | Direct cellular and IMS SMS transmission, inbound synchronization, multipart handling, delivery reports, conversation history, unread state, timestamps, and per-message delivery status. |
-| WiFi Calling | IKEv2/ePDG tunnel setup, EAP-AKA authentication, IMS registration, IMS SMS, reconnect controls, status diagnostics, and per-device routing. |
-| eSIM and eUICC | eUICC discovery, EID and production information, certificate metadata, multi-eUICC inventory, installed profile listing, enable/disable/switch operations, download, rename, and delete operations when supported by the card. |
-| Card policy | ICCID-based WiFi Calling and flight-mode behavior with immediate policy application. |
-| Proxy routing | Upstream SOCKS routing, device bindings, country rules, TCP reachability checks, and UDP Associate checks for WiFi Calling data paths. |
-| Notifications | New inbound SMS forwarding through Telegram, Bark, email, Pushplus, and signed webhooks. Each SMS is delivered as an individual notification. |
-| Telegram bot | Device status, installed-profile listing and switching, WiFi Calling controls, and SMS sending. Sensitive actions require administrator confirmation. |
-| Operations | Authentication, CSRF protection, access policies, audit events, live logs, log retention, health checks, responsive layout, dark mode, and English/Chinese application UI. |
-| Distribution | Static Linux binaries, systemd installation script, self-update with SHA-256 verification, Docker image, GHCR publishing, and GitHub Actions release builds. |
+| 传输协议 | UDP（仅限可信内网或 VPN） |
+| 服务器 / 出站代理 | `<VOCAT_HOST_IP>:5060` |
+| 域名 / Realm | `vocat`（或高级设置中修改后的值） |
+| 用户名 | `1001` |
+| 密码 | 上述分机密码 |
+| 拨号示例 | 拨 `+8613800138000` 或按前缀 `8113800138000`（若配置 `country_code` 与 `national_number_length` 可直拨国内号码） |
 
-## Supported hardware
+> [!NOTE]
+> 部分旧版软电话不支持 SHA-256 Digest 认证。若注册一直返回 `401`，请在 **高级设置** 中将 `algorithm` 切换为 `MD5`。
 
-Vocat targets Qualcomm-based Quectel and China Mobile ML307 series modules that expose compatible AT, QMI, serial, and USB networking interfaces, including:
+---
 
-- Quectel EC20
-- Quectel EC25
-- Quectel EG25 family
-- Compatible EG600 and related modules
-- China Mobile ML307 series (e.g. ML307A-E5, various OEMs)
+### 5. 模式二：对接 Asterisk（PJSIP Trunk）
 
-Available features depend on the module firmware, USB composition, SIM/eSIM capabilities, host drivers, radio network, and carrier configuration.
+#### 端口规划
 
-## Installation
+- 如果 **Asterisk 与 VoCat-sip 部署在同一台主机**：Asterisk 通常占用 `UDP 5060`，请把 VoCat-sip 的 `listen` 改为 **`0.0.0.0:5062`**，`peer.endpoint` 填 `<HOST_IP>:5060`。
+- 如果 **不在同一台主机**：两者均可使用 `5060`，分别填写对方内网 IP 与端口。
 
-For **VoCat-sip**, use the [deployment runbook](docs/DEPLOYMENT_RUNBOOK.zh-CN.md) with this fork's pinned source or candidate artifact. The installer URLs and container images below are inherited **upstream VoCat references**; they install upstream software and do not establish that this fork's changes are included. The same distinction applies to the upstream self-update examples.
+#### Web UI 步骤
 
-### One-click Linux installation
+1. 打开 **设置 → SIP 网关服务**，打开右上角总开关。
+2. 选择部署模式：**对接 Asterisk**。
+3. 将 **监听地址** 设为 `0.0.0.0:5062`（同机部署时避免与 Asterisk `5060` 冲突）。
+4. 在 **模组通话桥接** 中添加模组线路（UI 会自动同步开启 `calls_enabled`）。
+5. 在 **Asterisk 中继配置** 中填写：
+   - **固定中继端点**：如 `10.0.0.2:5060`
+   - **入站认证（Asterisk → VoCat）**：`username` / `password`（≥ 12 字节，使用 VoCat 的 `realm`）
+   - **出站认证（VoCat → Asterisk）**：`username` / `realm` / `password`（≥ 12 字节）与允许算法（Asterisk 常用 `MD5` 或 `SHA-256`）
+   - 打开需要的方向权限（`允许 Asterisk 使用模组外呼`、`允许模组来电通知 Asterisk` 等）
+   - 在 **逐线授权与入站目标** 中打开对应线路外呼/短信开关，并填写 **来电目标 user**（例如 `600`）。UI 会自动同步开启对应模组线路权限。
+6. 点击 **保存 SIP 配置**。
 
-As root (including OpenWrt/Kwrt, where `sudo` is normally absent):
+#### API JSON 模板（`PUT /api/settings/sip`）
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/MengMengCode/VoCat/master/scripts/install.sh | bash
+将 `<HOST_IP>`、`<DEVICE_ID>`、`<INBOUND_PASS_12+>`、`<OUTBOUND_PASS_12+>` 替换为实际值：
+
+```json
+{
+  "enabled": true,
+  "listen": "0.0.0.0:5062",
+  "realm": "vocat",
+  "identity_domain": "",
+  "algorithm": "MD5",
+  "allowed_cidrs": [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "::1/128",
+    "fc00::/7"
+  ],
+  "messages_enabled": false,
+  "calls_enabled": true,
+  "carrier_enabled": true,
+  "sms_enabled": true,
+  "accounts": [],
+  "carrier_lines": [
+    {
+      "device_id": "<DEVICE_ID>",
+      "label": "Line 1",
+      "prefix": "81",
+      "default": true,
+      "allow_outgoing": true,
+      "allow_incoming": true,
+      "incoming_extensions": [],
+      "country_code": "86",
+      "national_number_length": 11,
+      "allow_sms_send": true,
+      "allow_sms_receive": true,
+      "sms_recipients": []
+    }
+  ],
+  "peer": {
+    "enabled": true,
+    "endpoint": "<HOST_IP>:5060",
+    "inbound_auth": {
+      "username": "asterisk-in",
+      "password": "<INBOUND_PASS_12+>",
+      "has_password": false
+    },
+    "outbound_auth": {
+      "username": "vocat-out",
+      "realm": "asterisk",
+      "password": "<OUTBOUND_PASS_12+>",
+      "has_password": false,
+      "algorithms": ["SHA-256", "MD5"]
+    },
+    "allow_calls_from_peer": true,
+    "allow_sms_from_peer": true,
+    "allow_calls_to_peer": true,
+    "allow_sms_to_peer": true,
+    "outgoing_lines": ["<DEVICE_ID>"],
+    "sms_send_lines": ["<DEVICE_ID>"],
+    "incoming_routes": [
+      {
+        "device_id": "<DEVICE_ID>",
+        "call_target": "600",
+        "sms_target": "600"
+      }
+    ]
+  }
+}
 ```
 
-From a normal user on a distribution with sudo:
+#### Asterisk `/etc/asterisk/pjsip.conf` 模板
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/MengMengCode/VoCat/master/scripts/install.sh | sudo bash
+请核对凭据对应关系：
+- `vocat-outbound-auth`（Asterisk → VoCat）对应 VoCat 的 **`peer.inbound_auth`** 与 VoCat 的 **`realm`**。
+- `vocat-inbound-auth`（VoCat → Asterisk）对应 VoCat 的 **`peer.outbound_auth`** 与 Asterisk 的 **`realm`**（默认 `asterisk`）。
+
+```ini
+[global]
+type=global
+default_realm=asterisk
+
+[transport-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+; ===== 对接 VoCat-sip 中继 =====
+[vocat]
+type=endpoint
+transport=transport-udp
+context=from-vocat
+disallow=all
+allow=ulaw,alaw
+aors=vocat
+outbound_auth=vocat-outbound-auth
+auth=vocat-inbound-auth
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[vocat]
+type=aor
+contact=sip:<VOCAT_IP>:5062
+qualify_frequency=0
+
+[vocat]
+type=identify
+endpoint=vocat
+match=<VOCAT_IP>
+
+; Asterisk 呼向 VoCat 时使用的凭据（必须等于 VoCat peer.inbound_auth）
+[vocat-outbound-auth]
+type=auth
+auth_type=userpass
+username=asterisk-in
+password=<INBOUND_PASS_12+>
+realm=vocat
+
+; VoCat 呼向 Asterisk（及 BYE 认证）时使用的凭据（必须等于 VoCat peer.outbound_auth）
+[vocat-inbound-auth]
+type=auth
+auth_type=userpass
+username=vocat-out
+password=<OUTBOUND_PASS_12+>
+realm=asterisk
+
+; ===== 示例内部分机 101 / 102 =====
+[101]
+type=endpoint
+transport=transport-udp
+context=from-internal
+disallow=all
+allow=ulaw,alaw
+auth=101-auth
+aors=101
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[101-auth]
+type=auth
+auth_type=userpass
+username=101
+password=<EXT_101_PASSWORD>
+
+[101]
+type=aor
+max_contacts=2
+
+[102]
+type=endpoint
+transport=transport-udp
+context=from-internal
+disallow=all
+allow=ulaw,alaw
+auth=102-auth
+aors=102
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+
+[102-auth]
+type=auth
+auth_type=userpass
+username=102
+password=<EXT_102_PASSWORD>
+
+[102]
+type=aor
+max_contacts=2
 ```
 
-Check the host's VoWiFi/XFRM prerequisites without installing VoCat:
+#### Asterisk `/etc/asterisk/extensions.conf` 模板
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/MengMengCode/VoCat/master/scripts/install.sh | bash -s -- --check-env
+```ini
+[from-internal]
+; 分机互打
+exten => _10X,1,NoOp(Internal call to ${EXTEN})
+ same => n,Dial(PJSIP/${EXTEN},30)
+ same => n,Hangup()
+
+; 前缀 81 + 号码走 VoCat 对应线路外呼（如 8110000 或 81+8613800138000）
+exten => _81.,1,NoOp(Outbound via VoCat line prefix 81: ${EXTEN})
+ same => n,Dial(PJSIP/${EXTEN}@vocat,60)
+ same => n,Hangup()
+
+; 如有多条线路，继续添加前缀 82 / 83 ...
+; exten => _82.,1,Dial(PJSIP/${EXTEN}@vocat,60)
+;  same => n,Hangup()
+
+[from-vocat]
+; 对应 VoCat peer.incoming_routes[*].call_target = "600"
+exten => 600,1,NoOp(Incoming cellular call from ${CALLERID(all)})
+ same => n,Dial(PJSIP/101&PJSIP/102,45)
+ same => n,Hangup()
 ```
 
-Install a specific version:
+#### 验收命令清单
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MengMengCode/VoCat/master/scripts/install.sh -o install.sh
-sudo bash install.sh 0.0.2
+# 1) 重新加载 Asterisk 配置
+asterisk -rx "module reload res_pjsip.so"
+asterisk -rx "dialplan reload"
+asterisk -rx "pjsip show endpoints"
+
+# 2) 检查 VoCat-sip 运行状态（确认 running=true 且 peer.state="configured"）
+curl -fsS -b /tmp/vocat.cookies "$BASE_URL/api/settings/sip" \
+  | python3 -c "import sys,json; s=json.load(sys.stdin)['data']['status']; print(json.dumps(s, indent=2, ensure_ascii=False))"
 ```
 
-VoWiFi IMS requires Linux XFRM/IPsec. On OpenWrt/Kwrt the installer attempts
-to install matching `ip-full`, `kmod-ipsec`, `kmod-ipsec4/6`,
-`kmod-crypto-authenc`, AES-CBC and SHA1 packages from the firmware's own feed.
-If matching kernel modules are unavailable, use a firmware that includes them;
-never force-install kmods built for a different kernel.
+---
 
-If your kernel cannot provide XFRM/IPsec and you only need non-VoWiFi features
-such as cellular SMS or data, install with `--skip-vowifi-check`:
+## Host IMS 与部署
+
+VoCat-sip 新增的 **Host IMS** 在 Linux 主机端直接承载蜂窝 IMS（VoLTE 语音与 SMSoIP），无需依赖 VoWiFi：
+
+- 核心依赖：`ModemManager`（保持可用）、`libqmi-utils`（`qmi-proxy` / `qmicli`）、`libopencore-amrnb0`（AMR-NB 编解码）。
+- 推荐以 **Docker 硬件访问模式** 部署：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MengMengCode/VoCat/master/scripts/install.sh -o install.sh
-sudo bash install.sh --skip-vowifi-check
-```
-
-The installer:
-
-- detects `amd64`, `386`, `arm64`, `aarch64`, or `armv7`;
-- downloads the matching GitHub Release binary;
-- verifies it against `SHA256SUMS`;
-- installs Vocat under `/opt/vocat`;
-- creates a hardened systemd service with the hardware and network access required by Vocat;
-- stores runtime configuration in `/etc/vocat/env`;
-- generates a random initial administrator password on first installation.
-
-On systemd, installation requires two consecutive HTTP health responses from
-the same service process before deleting the previous binary backup. Failed
-upgrades restore that binary and check its health, retaining the backup for
-diagnosis. The probe reads `VOCAT_ADDR` from `/etc/vocat/env`; deployments with
-a different listener configuration can set `VOCAT_INSTALL_HEALTH_URL` when
-running the installer. The private `/run/vocat` directory is preserved across
-service stops so shared locks and unresolved ownership records remain available.
-
-After installation, open:
-
-```text
-http://<server-address>:7575
-```
-
-### Manual binary installation
-
-Download the matching binary and `SHA256SUMS` from GitHub Releases:
-
-| Platform | Release file |
-| --- | --- |
-| Linux x86-64 | `vocat-linux-amd64` |
-| Linux x86 32-bit | `vocat-linux-386` |
-| Linux ARM64 | `vocat-linux-arm64` |
-| Linux AArch64 | `vocat-linux-aarch64` |
-| Linux ARMv7 | `vocat-linux-armv7` |
-
-Verify and install it:
-
-```bash
-sha256sum -c SHA256SUMS --ignore-missing
-sudo install -d -m 0755 /opt/vocat/bin /opt/vocat/data
-sudo install -m 0755 vocat-linux-amd64 /opt/vocat/bin/vocat
-read -rsp "Admin password: " VOCAT_BOOTSTRAP_PASSWORD; echo
-printf '%s\n' "$VOCAT_BOOTSTRAP_PASSWORD" | sudo /opt/vocat/bin/vocat bootstrap-admin
-unset VOCAT_BOOTSTRAP_PASSWORD
-sudo env \
-  VOCAT_DATABASE_PATH=/opt/vocat/data/vocat.db \
-  /opt/vocat/bin/vocat serve
-```
-
-This manual command runs Vocat in the foreground. Use `vocat serve` so the
-process starts the server directly; running `vocat` without arguments as root
-on a TTY opens the interactive management menu instead. Use the one-click
-installer when a managed systemd service and automatic restart are required.
-
-### Docker
-
-For a Linux host that must discover every attached supported Quectel modem and
-continue seeing USB hot-plug events, run Vocat in hardware-access mode:
-
-```bash
-docker pull ghcr.io/mengmengcode/vocat:latest
-
+# 初始化管理员（仅空数据库首次执行）
 read -rsp "Admin password: " VOCAT_BOOTSTRAP_PASSWORD; echo
 printf '%s\n' "$VOCAT_BOOTSTRAP_PASSWORD" | docker run --rm -i \
   --user 0:0 \
   -v vocat-data:/opt/vocat/data \
   --entrypoint /opt/vocat/bin/vocat \
-  ghcr.io/mengmengcode/vocat:latest bootstrap-admin
+  vocat-sip:local bootstrap-admin
 unset VOCAT_BOOTSTRAP_PASSWORD
 
+# 启动容器
 sudo install -d -m 0700 /run/vocat
 docker run -d \
   --name vocat \
@@ -381,235 +454,72 @@ docker run -d \
   -v /run/dbus:/run/dbus:ro \
   -v /run/vocat:/run/vocat \
   -v /run/lock:/run/lock \
-  ghcr.io/mengmengcode/vocat:latest
+  vocat-sip:local
 ```
 
-Open `http://<server-address>:7575` after the container starts. Host networking
-is required so QMI network interfaces remain visible to Vocat, while privileged
-device access is required for serial ports, QMI control nodes, TUN interfaces,
-network configuration, and devices added after the container starts. The
-`/dev` bind mount makes new `ttyUSB*`, `ttyACM*`, `cdc-wdm*`, and MHI
-`wwan*` nodes visible without recreating the container.
+详细文档（均位于本仓库 `docs/`）：
 
-This mode intentionally gives Vocat broad access to the host's devices and
-network stack. Use it only on a trusted Linux host. The automatic discovery
-identifies supported Quectel USB modems (USB vendor ID `2c7c`) and China Mobile ML307 series modules by product string, and PCIe/MHI
-modems exposed through the Linux WWAN subsystem; it does not identify arbitrary
-modem layouts. Mapping only individual nodes with `--device`, such as
-`/dev/ttyUSB2`, `/dev/cdc-wdm0`, or `/dev/wwan0qmi0`, limits the container to
-those fixed nodes and does not provide complete multi-device or hot-plug discovery.
+- **Host IMS**：[Host IMS 边界说明](docs/HOST_IMS.md) · [应用集成](docs/HOST_IMS_APPLICATION.md) · [部署与 ModemManager 策略](docs/HOST_IMS_DEPLOYMENT.md) · [重启与故障恢复](docs/HOST_IMS_RECOVERY.md) · [独立数据所有权](docs/DATA_OWNER.md)
+- **SIP 网关**：[SIP 网关设计](docs/SIP_GATEWAY.md) · [外呼](docs/CARRIER_OUTGOING.md) · [来电](docs/CARRIER_INCOMING.md) · [短信桥接](docs/CARRIER_SMS.md) · [DTMF](docs/SIP_DTMF.md)
+- **通话与媒体**：[网页电话](docs/WEB_PHONE.md) · [USB 模组语音](docs/MODULE_VOICE.md) · [AMR 媒体](docs/AMR_MEDIA.md) · [通话保持/恢复](docs/IMS_CALL_HOLD.md) · [RTCP 统计](docs/RTCP.md) · [自动接听与留言](docs/AUTO_ANSWER.md) · [通话录音](docs/CALL_RECORDINGS.md)
+- **运维与更多**：[部署、备份与回滚手册](docs/DEPLOYMENT_RUNBOOK.zh-CN.md) · [短信查询 API](docs/SMS_API.md) · [IPCC 导入](docs/CARRIER_IPCC_IMPORT.md) · [功能清单](docs/FEATURE_UNION.md)
 
-The GHCR image is published for `linux/amd64` and `linux/arm64`.
+---
 
-> [!TIP]
-> **NAS / QNAP Container Station Deployment Note**:
-> On NAS operating systems like QNAP QTS / QuTS hero (Container Station), custom non-root administrator accounts and volume isolation mechanisms may cause Docker named volumes (e.g. `-v vocat-data:/opt/vocat/data`) to resolve to different isolated paths between the one-off `bootstrap-admin` initialization and the daemon service container, leading to "Incorrect password" errors during Web login.
-> For NAS environments, it is strongly recommended to replace named volumes with a host absolute path bind mount (e.g. `-v /share/Container/vocat/data:/opt/vocat/data` on QNAP) for both initialization and runtime to guarantee consistent SQLite database persistence.
+## 下载与自动发布（GitHub Releases）
 
-### USB SIM readers
+每次推送代码到 `main` 分支（或推送 `v*` 标签），[`.github/workflows/release.yml`](.github/workflows/release.yml) 会自动完成前端测试构建、Go 静态检查、交叉编译并发布 GitHub Release，覆盖常见 Linux 指令集：
 
-USB SIM readers use the Linux PC/SC service. The one-click installer installs
-and starts `pcscd` plus the CCID driver automatically on supported package
-managers. On Debian/Ubuntu, the equivalent manual setup is
-`apt install pcscd libccid`. If USB sees a CCID reader but PC/SC is unavailable,
-VoCat keeps the reader visible in the add-device dialog and reports the missing
-service or driver instead of silently hiding it.
-
-### QMI command-line utilities
-
-VoCat uses `qmicli` to verify that a QMI control channel is ready and
-`qmi-proxy` to multiplex access to it. Packet-data sessions are managed by the
-built-in QMI WDS client instead of `qmi-network` CID/PDH state files. The
-one-click installer installs and verifies the corresponding utilities. For manual deployment,
-Debian/Ubuntu uses `apt install libqmi-utils`; Arch Linux uses
-`pacman -S libqmi`, Alpine uses `apk add qmi-utils`, and OpenWrt uses
-`opkg install qmi-utils`.
-
-`vocat doctor --repair-dji-qmi` checks for `qmicli` before changing any USB
-driver binding or asserting DTR. If the utility is unavailable, the command
-stops with an installation hint and leaves the current device state untouched.
-
-## Configuration
-
-Vocat reads an optional JSON configuration file from `VOCAT_CONFIG`, then applies `VOCAT_*` environment variables. Environment variables take precedence.
-
-| Environment variable | Default | Description |
+| 平台 | 标准版本（glibc + AMR-NB） | 静态版本（musl / OpenWrt） |
 | --- | --- | --- |
-| `VOCAT_ADDR` | `0.0.0.0:7575` | HTTP listen address. |
-| `VOCAT_DATABASE_PATH` | `./data/vocat.db` | SQLite database path. |
-| `VOCAT_SESSION_TTL` | `24h` | Authentication session lifetime. |
-| `VOCAT_SECURE_COOKIES` | `false` | Marks session cookies as secure when HTTPS is used. |
-| `VOCAT_SHUTDOWN_TIMEOUT` | `10s` | Graceful shutdown timeout. |
-| `VOCAT_MAX_REQUEST_BODY_BYTES` | `1048576` | Maximum API request body size. |
-| `VOCAT_REPO` | `MengMengCode/VoCat` | Trusted GitHub repository used by the self-updater, in `owner/name` form. |
-| `GITHUB_TOKEN` | empty | Optional GitHub token for private repositories or higher API limits. |
+| Linux x86_64 | `vocat-linux-amd64` | `vocat-linux-amd64-static` |
+| Linux ARM64 | `vocat-linux-arm64` | `vocat-linux-arm64-static` |
+| Linux ARMv7 (armhf) | `vocat-linux-armv7` | `vocat-linux-armv7-static` |
 
-User-supplied Apple carrier bundles can be converted into reviewable,
-allow-listed carrier profiles with `vocat carrier import-ipcc`; see
-[docs/CARRIER_IPCC_IMPORT.md](docs/CARRIER_IPCC_IMPORT.md).
+每个 Release 同时附带 `SHA256SUMS`、`LICENSE` 与 `NOTICE`。
 
-Administrator credentials are stored only in SQLite. Initialize an empty
-database once with `vocat bootstrap-admin`; environment variables and JSON
-configuration cannot set or overwrite the administrator username or password.
-
-Do not store Telegram tokens, SMTP passwords, webhook secrets, SIM credentials, or other private data in the repository. Configure them through the application settings or protected environment files.
-
-## Telegram bot
-
-When Telegram notifications are enabled and both Chat ID and Admin ID are configured, the bot supports:
-
-```text
-/status [device]
-/esim <device>
-/switch <device> <iccid>
-/wfc <device> <status|on|off|reconnect>
-/sms <device> <number> <message>
-/ussd <device> <code>
-/ussd_reply <session> <input>
-/ussd_cancel <session>
-```
-
-Profile switching and SMS submission use one-time confirmation buttons. The bot does not expose eSIM download, delete, or rename commands.
-
-The web terminal and Telegram share USSD routing. With WiFi Calling enabled, requests use IMS/USSI and return a readiness error until IMS registers, without falling back to cellular AT+CUSD. With WiFi Calling disabled, requests use cellular USSD. Menu replies and cancellation stay bound to the original device and dialog. Cancellation errors are reported and retain the session for retry; an uncertain submission is never automatically resubmitted over another channel.
-
-USSI dialog handling follows [3GPP TS 24.390](https://www.etsi.org/deliver/etsi_ts/124300_124399/124390/18.00.00_60/ts_124390v180000p.pdf). A failed BYE retains a cancellation record, but further menu input is blocked once cancellation has started ([RFC 3261, section 15.1.1](https://www.rfc-editor.org/rfc/rfc3261.html#section-15.1.1)).
-
-## Updating
-
-Check for a newer GitHub Release:
+校验并手动安装示例：
 
 ```bash
-vocat update --check --repo MengMengCode/VoCat
+sha256sum -c SHA256SUMS --ignore-missing
+sudo install -d -m 0755 /opt/vocat/bin /opt/vocat/data
+sudo install -m 0755 vocat-linux-amd64 /opt/vocat/bin/vocat
+sudo env VOCAT_DATABASE_PATH=/opt/vocat/data/vocat.db /opt/vocat/bin/vocat serve
 ```
 
-Install the latest release:
+自更新（指向本仓库）：
 
 ```bash
-sudo vocat update --repo MengMengCode/VoCat
+sudo vocat update --repo unikgyd/VoCat-sip
 ```
 
-The updater downloads the binary matching the current Linux architecture, verifies it with the published `SHA256SUMS`, replaces the executable atomically, and restarts the `vocat` systemd service when available.
+---
 
-For Docker installations:
+## 环境变量
 
-```bash
-docker pull ghcr.io/mengmengcode/vocat:latest
-```
+| 变量名 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VOCAT_ADDR` | `0.0.0.0:7575` | HTTP 管理界面监听地址 |
+| `VOCAT_DATABASE_PATH` | `./data/vocat.db` | SQLite 数据库路径 |
+| `VOCAT_SESSION_TTL` | `24h` | 会话有效期 |
+| `VOCAT_SECURE_COOKIES` | `false` | HTTPS 部署时设为 `true` |
+| `VOCAT_SHUTDOWN_TIMEOUT` | `10s` | 优雅退出超时 |
+| `VOCAT_MAX_REQUEST_BODY_BYTES` | `1048576` | 最大 API 请求体字节数 |
+| `VOCAT_REPO` | `MengMengCode/VoCat` | 自更新默认仓库，建议使用 `unikgyd/VoCat-sip` |
+| `GITHUB_TOKEN` | 空 | 私有仓库或提高 GitHub API 配额时使用 |
 
-Recreate the container after pulling the new image.
+---
 
-## Development
+## 致谢与赞助
 
-Requirements:
+- [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat) — 上游原项目
+- [unikgyd/VoWin](https://github.com/unikgyd/VoWin) — Windows 端与 Linux 能力对齐参考
+- [Nodeseek.com](https://www.nodeseek.com) · [Linux.do](https://linux.do) · [iniwex5](https://github.com/iniwex5)
 
-- Go 1.25 or newer
-- Node.js 20 or newer
-- npm
+维护者赞助信息见 [docs/SUPPORT.md](docs/SUPPORT.md) / [docs/SUPPORT.zh-CN.md](docs/SUPPORT.zh-CN.md)。
 
-Run the frontend development server:
+- 社区：[GitHub Issues](https://github.com/unikgyd/VoCat-sip/issues) · [Telegram](https://t.me/VoWindows1) · [X / Twitter @Unikgyd99](https://x.com/Unikgyd99)
 
-```bash
-cd web
-npm install
-npm run dev
-```
+## 许可
 
-Build the embedded frontend and start the backend:
-
-```bash
-cd web
-npm run build
-cd ..
-go run ./cmd/vocat
-```
-
-Run all tests:
-
-```bash
-go test ./...
-```
-
-Build a production binary:
-
-```bash
-go build -trimpath -ldflags "-s -w" -o vocat ./cmd/vocat
-```
-
-## Release automation
-
-Pushing a version tag starts two GitHub Actions workflows:
-
-- `release-binaries` builds and publishes `amd64`, `386`, `arm64`, `aarch64`, and `armv7` binaries plus `SHA256SUMS`.
-- `docker` builds and publishes a multi-architecture image to GitHub Container Registry.
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-## Project layout
-
-```text
-cmd/vocat/                  Application entry point and CLI
-internal/device/            Modem discovery and device control
-internal/modem/             AT session and response handling
-internal/server/            HTTP API, notifications, and embedded web server
-internal/store/             SQLite persistence
-internal/update/            GitHub Release self-updater
-internal/vowifi/            IKE, EAP-AKA, IMS, and WiFi Calling runtime
-scripts/install.sh          Linux installer and updater
-web/src/                    React and TypeScript frontend
-.github/workflows/          Binary and Docker release automation
-```
-
-## Responsible use
-
-Cellular modem and eSIM operations can affect subscriber service, stored profiles, network registration, and hardware state. Keep backups, review destructive actions carefully, and use the software only in lawful environments where you are permitted to operate the connected hardware and network resources.
-
-Vocat does not bypass carrier authentication, network policy, hardware security, or eSIM trust requirements. Support for an operation means that Vocat can request it from the modem or eUICC; the device, profile, network, or carrier may still reject it.
-
-## Contributing
-
-Issues and pull requests are welcome. Keep changes focused, include tests where practical, avoid committing credentials or subscriber data, and document hardware-specific behavior clearly.
-
-Before submitting a change:
-
-```bash
-go test ./...
-cd web && npm run build
-```
-
-## Thanks
-
-- [VoCat / MengMengCode](https://github.com/MengMengCode/VoCat) — The upstream project from which VoCat-sip is forked.
-- [VoWin](https://github.com/unikgyd/VoWin) — The Windows client and reference for Linux capability parity.
-- [Nodeseek.com](https://www.nodeseek.com) — A community dedicated to servers
-- [Linux.do](https://linux.do) — An inspiring tech community
-- [iniwex5](https://github.com/iniwex5) — Style and Functionality Guidelines
-
-## Support VoCat-sip
-
-These channels support **[unikgyd](https://github.com/unikgyd), the VoCat-sip fork maintainer**, using the same public details as VoWin. See [sponsorship details](docs/SUPPORT.md).
-
-| Network | Address |
-| ------- | ------- |
-| USDT · TRON (TRC-20) | `TDecoS5mFozuyfJSR2QhSsWbCkGm8nsvpH` |
-| USDT · BNB Smart Chain (BEP-20) | `0x0e5e07b7604d8585fd936527f48874a10ad8b884` |
-| USDT · Polygon | `0x0e5e07b7604d8585fd936527f48874a10ad8b884` |
-
-Community: [GitHub Issues](https://github.com/unikgyd/VoCat-sip/issues), [Telegram](https://t.me/VoWindows1), [X / Twitter @Unikgyd99](https://x.com/Unikgyd99).
-
-## License
-
-See [LICENSE](LICENSE).
-
-## Upstream VoCat Star History
-
-<a href="https://www.star-history.com/?repos=mengmengcode%2Fvocat&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=mengmengcode/vocat&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=mengmengcode/vocat&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=mengmengcode/vocat&type=date&legend=top-left" />
- </picture>
-</a>
+请见 [LICENSE](LICENSE)。

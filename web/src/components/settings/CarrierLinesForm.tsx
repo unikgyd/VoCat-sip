@@ -4,12 +4,13 @@ import { api } from "../../api";
 import { useI18n } from "../../lib/i18n";
 import { Button, Input } from "../ui";
 import { Switch } from "../ui/Switch";
+import type { SIPMode } from "./sipGatewayModel";
 
 export interface CarrierLine { deviceId: string; label: string; prefix: string; default: boolean; allowOutgoing: boolean; allowIncoming: boolean; incomingExtensions: string[]; countryCode: string; nationalNumberLength: number; allowSmsSend: boolean; allowSmsReceive: boolean; smsRecipients: string[] }
 export interface CarrierLineForm extends CarrierLine { key: string }
-interface Props { id: string; enabled: boolean; smsEnabled: boolean; callsEnabled: boolean; busy: boolean; lines: CarrierLineForm[]; accounts: { username: string; allowCalls: boolean }[]; peerEnabled?: boolean; peerIncomingLines?: string[]; onEnabled: (value: boolean) => void; onLines: (value: CarrierLineForm[]) => void; createKey: () => string }
+interface Props { id: string; mode?: SIPMode; enabled: boolean; smsEnabled: boolean; callsEnabled: boolean; busy: boolean; lines: CarrierLineForm[]; accounts: { username: string; allowCalls: boolean }[]; peerEnabled?: boolean; peerIncomingLines?: string[]; onEnabled: (value: boolean) => void; onLines: (value: CarrierLineForm[]) => void; createKey: () => string }
 
-export function CarrierLinesForm({ id, enabled, smsEnabled, callsEnabled, busy, lines, accounts, peerEnabled, peerIncomingLines = [], onEnabled, onLines, createKey }: Props) {
+export function CarrierLinesForm({ id, mode = "builtin", enabled, smsEnabled, callsEnabled, busy, lines, accounts, peerEnabled, peerIncomingLines = [], onEnabled, onLines, createKey }: Props) {
   const { t } = useI18n();
   const [devices, setDevices] = useState<{ id: string; name?: string }[]>([]);
   const [devicesFailed, setDevicesFailed] = useState(false);
@@ -33,7 +34,7 @@ export function CarrierLinesForm({ id, enabled, smsEnabled, callsEnabled, busy, 
     </div>
     {visible && <>
       <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">{t("通话与短信共用选线规则，但授权分别设置。")}</p>
-      {enabled && !callsEnabled && <p className="text-xs text-amber-600 dark:text-amber-400">{t("请同时开启分机通话，外呼权限才会生效。")}</p>}
+      {mode === "builtin" && enabled && !callsEnabled && <p className="text-xs text-amber-600 dark:text-amber-400">{t("请同时开启分机通话，外呼权限才会生效。")}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-sm font-medium">{t("模组线路")}</h5>
         <Button size="small" icon={<AddRegular />} disabled={busy || lines.length >= 32} onClick={() => onLines([...lines, { key: createKey(), deviceId: "", label: "", prefix: "", default: false, allowOutgoing: false, allowIncoming: false, incomingExtensions: [], countryCode: "", nationalNumberLength: 0, allowSmsSend: false, allowSmsReceive: false, smsRecipients: [] }])}>{t("添加线路")}</Button>
       </div>
@@ -57,12 +58,14 @@ export function CarrierLinesForm({ id, enabled, smsEnabled, callsEnabled, busy, 
         </div></details>
         <div className="flex items-center justify-between gap-3 text-xs text-gray-500"><span>{t("允许该线路外呼")}</span><Switch size="small" checked={line.allowOutgoing} disabled={busy} ariaLabel={`${t("允许该线路外呼")} ${line.label || line.deviceId}`} onChange={allowOutgoing => patch(line.key, { allowOutgoing })} /></div>
         <div className="border-t border-gray-200 pt-3 dark:border-white/10">
-          <div className="flex items-center justify-between gap-3 text-xs text-gray-500"><span>{t("来电通知分机")}</span><Switch size="small" checked={line.allowIncoming} disabled={busy} ariaLabel={`${t("来电通知分机")} ${line.label || line.deviceId}`} onChange={allowIncoming => patch(line.key, { allowIncoming })} /></div>
+          <div className="flex items-center justify-between gap-3 text-xs text-gray-500"><span>{t(mode === "asterisk" ? "允许模组来电转接" : "来电通知分机")}</span><Switch size="small" checked={line.allowIncoming} disabled={busy} ariaLabel={`${t(mode === "asterisk" ? "允许模组来电转接" : "来电通知分机")} ${line.label || line.deviceId}`} onChange={allowIncoming => patch(line.key, { allowIncoming })} /></div>
           {line.allowIncoming && <div className="mt-3 space-y-3">
+            {mode === "asterisk" ? <p className="text-xs leading-5 text-gray-500">{t("已开启来电转接；请在下方 Asterisk 逐线路由中填写来电目标 user（如 600）。")}</p> : <>
               <p className="text-xs leading-5 text-gray-500">{t("选定分机与在线网页共同提醒，先接者通话。网页语音需要 HTTPS，拒接会结束整通来电。")}</p>
-            {!accounts.some(a => /^\d{2,12}$/.test(a.username)) && <p className="text-xs text-amber-600">{t(peerEnabled ? "本地分机未配置；中继目标在下方单独设置。" : "请先添加分机，并开启其通话权限。")}</p>}
-            {accounts.filter(a => /^\d{2,12}$/.test(a.username)).map(account => <div key={account.username} className="flex items-center justify-between gap-3 text-xs text-gray-500"><span>{account.username}{!account.allowCalls && ` · ${t("通话权限关闭")}`}</span><Switch size="small" checked={line.incomingExtensions.includes(account.username)} disabled={busy || !account.allowCalls || !line.incomingExtensions.includes(account.username) && line.incomingExtensions.length >= 16} ariaLabel={`${t("接收线路来电")} ${line.label || line.deviceId} ${account.username}`} onChange={allowed => patch(line.key, { incomingExtensions: allowed ? [...line.incomingExtensions, account.username] : line.incomingExtensions.filter(user => user !== account.username) })} /></div>)}
-            {!line.incomingExtensions.length && <p className="text-xs text-amber-600">{t(peerIncomingLines.includes(line.deviceId) ? "未选择本地分机；此线来电按下方中继目标转发，网页仍可参与接听。" : "未选择分机，不转接来电；保留原通知与接听接口。")}</p>}
+              {!accounts.some(a => /^\d{2,12}$/.test(a.username)) && <p className="text-xs text-amber-600">{t(peerEnabled ? "本地分机未配置；中继目标在下方单独设置。" : "请先添加分机，并开启其通话权限。")}</p>}
+              {accounts.filter(a => /^\d{2,12}$/.test(a.username)).map(account => <div key={account.username} className="flex items-center justify-between gap-3 text-xs text-gray-500"><span>{account.username}{!account.allowCalls && ` · ${t("通话权限关闭")}`}</span><Switch size="small" checked={line.incomingExtensions.includes(account.username)} disabled={busy || !account.allowCalls || !line.incomingExtensions.includes(account.username) && line.incomingExtensions.length >= 16} ariaLabel={`${t("接收线路来电")} ${line.label || line.deviceId} ${account.username}`} onChange={allowed => patch(line.key, { incomingExtensions: allowed ? [...line.incomingExtensions, account.username] : line.incomingExtensions.filter(user => user !== account.username) })} /></div>)}
+              {!line.incomingExtensions.length && <p className="text-xs text-amber-600">{t(peerIncomingLines.includes(line.deviceId) ? "未选择本地分机；此线来电按下方中继目标转发，网页仍可参与接听。" : "未选择分机，不转接来电；保留原通知与接听接口。")}</p>}
+            </>}
           </div>}
         </div>
       </div>)}

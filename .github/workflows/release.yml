@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish Linux Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test and build web frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Run Go static checks
+        run: go vet ./...
+
+      - name: Compute release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            EXISTING_TAG="$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+            if [ -n "${EXISTING_TAG}" ]; then
+              TAG="${EXISTING_TAG}"
+            else
+              LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+              if [ -z "${LATEST_TAG}" ]; then
+                TAG="v0.1.0"
+              else
+                VER="${LATEST_TAG#v}"
+                IFS='.' read -r MAJOR MINOR PATCH <<< "${VER}"
+                TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+              fi
+            fi
+          fi
+          VERSION="${TAG#v}"
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_time=${BUILD_TIME}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (version ${VERSION}, built at ${BUILD_TIME})"
+
+      - name: Build common Linux binaries
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_TIME: ${{ steps.version.outputs.build_time }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          GOARCH=amd64 sh scripts/build-linux.sh dist/vocat-linux-amd64 native
+          GOARCH=amd64 sh scripts/build-linux.sh dist/vocat-linux-amd64-static static
+          GOARCH=arm64 sh scripts/build-linux.sh dist/vocat-linux-arm64 native
+          GOARCH=arm64 sh scripts/build-linux.sh dist/vocat-linux-arm64-static static
+          GOARCH=arm GOARM=7 sh scripts/build-linux.sh dist/vocat-linux-armv7 native
+          GOARCH=arm GOARM=7 sh scripts/build-linux.sh dist/vocat-linux-armv7-static static
+
+      - name: Smoke test and package checksums
+        run: |
+          set -euo pipefail
+          ./dist/vocat-linux-amd64 --help >/dev/null
+          cp LICENSE NOTICE dist/
+          (cd dist && sha256sum vocat-linux-* > SHA256SUMS)
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Updating existing release ${TAG}"
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            echo "Creating release ${TAG}"
+            gh release create "${TAG}" dist/* \
+              --target "${GITHUB_SHA}" \
+              --title "VoCat-sip ${TAG}" \
+              --generate-notes \
+              --latest
+          fi
